@@ -50,11 +50,14 @@ class AppUpdater @Inject constructor(
     suspend fun checkForUpdate() = withContext(Dispatchers.IO) {
         _state.value = UpdateState.Checking
         try {
-            val conn = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
+            val freshUrl = "$VERSION_JSON_URL?t=${System.currentTimeMillis()}"
+            val conn = (URL(freshUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 instanceFollowRedirects = true
-                setRequestProperty("Cache-Control", "no-cache")
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache, no-store")
+                setRequestProperty("Pragma", "no-cache")
             }
             val code = conn.responseCode
             if (code !in 200..299) {
