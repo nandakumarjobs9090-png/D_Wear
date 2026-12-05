@@ -79,8 +79,16 @@ fun OpenWearMainApp() {
 
     fun navigateTopLevel(screen: Screen) {
         if (currentDestination?.route == screen.route) return
+        if (screen == Screen.Today) {
+            if (!navController.popBackStack(Screen.Today.route, inclusive = false)) {
+                navController.navigate(Screen.Today.route) {
+                    launchSingleTop = true
+                }
+            }
+            return
+        }
         navController.navigate(screen.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
+            popUpTo(Screen.Today.route) {
                 saveState = true
             }
             launchSingleTop = true
