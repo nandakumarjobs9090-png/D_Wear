@@ -105,7 +105,9 @@ footer{padding:50px 0 40px;color:var(--mute2);font-size:14px;display:flex;justif
 .nf div{background:var(--panel);border-radius:var(--r);padding:26px}
 .nf h3{font-size:22px;margin-bottom:8px}.nf p{margin:0;color:var(--mute);font-size:15px}
 @media(max-width:860px){.nv{padding:10px 0 70px}.nv-g{grid-template-columns:1fr;gap:34px}.show{max-width:520px;width:100%;margin:0 auto}.stats{grid-template-columns:1fr 1fr;margin-top:50px}.nf{grid-template-columns:1fr 1fr}}
-@media(max-width:520px){.show{height:470px}.phone{width:208px}.wtc{width:236px;right:-4px}.nf{grid-template-columns:1fr}.nf div{padding:22px}.chain{font-size:13px}.stats{gap:16px}}
+@media(max-width:520px){.show{height:auto;aspect-ratio:1/1.18}.phone{width:56%}.wtc{width:64%;right:0}.nv h2{font-size:clamp(34px,10.5vw,46px)}.nv .lead{font-size:16px}.alerts i{font-size:14px;padding:7px 12px}.stats b{font-size:36px}.nf{grid-template-columns:1fr}.nf div{padding:22px}.chain{font-size:13px}.stats{gap:16px}}
+html,body{overflow-x:clip;-webkit-text-size-adjust:100%}.dock{display:none}
+@media(max-width:520px){body{padding-bottom:84px}.dock{display:block;position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:20;text-align:center;padding:16px;box-shadow:0 12px 30px #000b;transform:translateY(170%);transition:transform .3s}.dock.on{transform:none}.chain b{padding:5px 11px}.light h2,.dark2 h2{font-size:clamp(32px,9.5vw,42px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rings circle{stroke-dashoffset:var(--o)}}
 </style>
 </head>
@@ -218,6 +220,7 @@ footer{padding:50px 0 40px;color:var(--mute2);font-size:14px;display:flex;justif
 <li><b>Connect</b>Open Watch, tap Start Scan and pick your watch.</li>
 </ol>
 <div class="cta"><a class="btn" href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk">Download latest build</a><a class="btn ghost" href="https://github.com/nandakumarjobs9090-png/D_Wear">Build from source</a></div>
+<a class="btn dock" id="dock" href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk">Download APK</a>
 <footer><span>D Wear is an independent open-source project and is not affiliated with DIZO.</span><span>Updates install from Settings → Check for Updates.</span></footer>
 </div></section>
 
@@ -229,6 +232,7 @@ let cur=0,t;
 function show(i){cur=i;dial.querySelectorAll("img").forEach((x,j)=>x.classList.toggle("on",j===i));picker.querySelectorAll("button").forEach((x,j)=>{x.setAttribute("aria-pressed",j===i);if(j===i&&t&&picker.scrollWidth>picker.clientWidth)picker.scrollTo({left:x.offsetLeft-(picker.clientWidth-x.offsetWidth)/2,behavior:"smooth"})})}
 function next(){show((cur+1)%N.length)}
 if(!matchMedia("(prefers-reduced-motion:reduce)").matches)t=setInterval(next,3000);
+const dk=document.getElementById("dock");addEventListener("scroll",()=>dk.classList.toggle("on",scrollY>620),{passive:true});
 </script>
 </body>
 </html>
