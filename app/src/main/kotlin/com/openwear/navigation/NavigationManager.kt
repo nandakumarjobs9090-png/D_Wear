@@ -369,6 +369,9 @@ class NavigationManager @Inject constructor(
         }
     }
 
+    private fun formatEtaLabel(minutes: Int): String =
+        if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
+
     fun projectMiniMapToWatch() {
         if (_state.value.isProjectingMap) return
         scope.launch {
@@ -381,26 +384,32 @@ class NavigationManager @Inject constructor(
             } else {
                 "${st.distanceToNextTurnM.roundToInt()} m"
             }
+            val etaStr = formatEtaLabel(st.etaMinutes)
+            val nextPt = step?.location?.let { it.lat to it.lon }
             val bin = WatchFaceBuilder.buildNavigationDial(
                 osmTile = tileBmp,
                 center = st.currentLocation?.let { it.lat to it.lon },
                 routePoints = st.routePoints.map { it.lat to it.lon },
+                nextTurnPoint = nextPt,
+                distanceToTurnM = st.distanceToNextTurnM,
                 bearingDeg = st.currentBearingDeg,
                 arrow = step?.arrow ?: "⬆",
                 distanceLabel = distLabel,
                 streetLabel = step?.streetName ?: (st.destinationName ?: "Navigate"),
-                etaLabel = "${st.etaMinutes} min",
+                etaLabel = etaStr,
                 battery = bleManager.battery.value ?: 85
             )
             val preview = WatchFaceBuilder.renderNavigationPreview(
                 osmTile = tileBmp,
                 center = st.currentLocation?.let { it.lat to it.lon },
                 routePoints = st.routePoints.map { it.lat to it.lon },
+                nextTurnPoint = nextPt,
+                distanceToTurnM = st.distanceToNextTurnM,
                 bearingDeg = st.currentBearingDeg,
                 arrow = step?.arrow ?: "⬆",
                 distanceLabel = distLabel,
                 streetLabel = step?.streetName ?: (st.destinationName ?: "Navigate"),
-                etaLabel = "${st.etaMinutes} min",
+                etaLabel = etaStr,
                 battery = bleManager.battery.value ?: 85
             )
             _state.value = _state.value.copy(
@@ -425,11 +434,13 @@ class NavigationManager @Inject constructor(
             osmTile = tileBmp,
             center = st.currentLocation?.let { it.lat to it.lon },
             routePoints = st.routePoints.map { it.lat to it.lon },
+            nextTurnPoint = step?.location?.let { it.lat to it.lon },
+            distanceToTurnM = st.distanceToNextTurnM,
             bearingDeg = st.currentBearingDeg,
             arrow = step?.arrow ?: "⬆",
             distanceLabel = distLabel,
             streetLabel = step?.streetName ?: (st.destinationName ?: "Navigate"),
-            etaLabel = "${st.etaMinutes} min",
+            etaLabel = formatEtaLabel(st.etaMinutes),
             battery = bleManager.battery.value ?: 85
         )
     }

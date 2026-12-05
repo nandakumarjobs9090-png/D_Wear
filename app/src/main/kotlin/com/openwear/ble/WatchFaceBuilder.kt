@@ -1044,7 +1044,7 @@ object WatchFaceBuilder {
         showDate = false,
         showSteps = false,
         showHeart = false,
-        showBattery = true,
+        showBattery = false,
         showTicks = false,
         clockColor = Color.WHITE
     )
@@ -1053,6 +1053,8 @@ object WatchFaceBuilder {
         osmTile: Bitmap?,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
+        nextTurnPoint: Pair<Double, Double>?,
+        distanceToTurnM: Double,
         bearingDeg: Float,
         arrow: String,
         distanceLabel: String,
@@ -1063,25 +1065,44 @@ object WatchFaceBuilder {
         val c = Canvas(bmp)
         c.drawColor(Color.parseColor("#0B1117"))
 
-        // Draw dark-tinted OSM map tile or fallback tactical grid
+        val cx = SCREEN / 2f
+        val cy = SCREEN * 0.52f
+
+        // 1. Draw heading-up rotated & dark-tinted OSM map tile (or tactical grid)
         if (osmTile != null) {
-            val scaled = Bitmap.createScaledBitmap(osmTile, SCREEN, SCREEN, true)
+            val scaledSize = (SCREEN * 1.45f).toInt()
+            val scaled = Bitmap.createScaledBitmap(osmTile, scaledSize, scaledSize, true)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 val cm = ColorMatrix().apply {
-                    setSaturation(0.35f)
+                    setSaturation(0.25f)
                     postConcat(ColorMatrix(floatArrayOf(
-                        -0.65f, 0f, 0f, 0f, 210f,
-                        0f, -0.65f, 0f, 0f, 215f,
-                        0f, 0f, -0.65f, 0f, 225f,
+                        -0.62f, 0f, 0f, 0f, 196f,
+                        0f, -0.62f, 0f, 0f, 202f,
+                        0f, 0f, -0.62f, 0f, 212f,
                         0f, 0f, 0f, 1f, 0f
                     )))
                 }
                 colorFilter = ColorMatrixColorFilter(cm)
             }
-            c.drawBitmap(scaled, 0f, 0f, paint)
+            c.save()
+            c.rotate(-bearingDeg, cx, cy)
+            c.drawBitmap(scaled, cx - scaledSize / 2f, cy - scaledSize / 2f, paint)
+            c.restore()
+
+            // Quantize background tones to 16-step buckets so Row-RLE compresses 2-3x smaller
+            val px = IntArray(SCREEN * SCREEN)
+            bmp.getPixels(px, 0, SCREEN, 0, 0, SCREEN, SCREEN)
+            for (i in px.indices) {
+                val col = px[i]
+                val r = (col shr 16) and 0xF0
+                val g = (col shr 8) and 0xF0
+                val b = col and 0xF0
+                px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bmp.setPixels(px, 0, SCREEN, 0, 0, SCREEN, SCREEN)
         } else {
             val gridPaint = Paint().apply {
-                color = Color.parseColor("#1B2631")
+                color = Color.parseColor("#18222C")
                 strokeWidth = 1.5f
             }
             for (g in 45 until SCREEN step 45) {
@@ -1090,14 +1111,19 @@ object WatchFaceBuilder {
             }
         }
 
-        // Draw route polyline centered on user GPS
+        // 2. Draw heading-up rotated route polyline + next-turn ring
         if (center != null && routePoints.size >= 2) {
             val (cLat, cLon) = center
             val metersPerDegLat = 111_320.0
             val metersPerDegLon = 111_320.0 * kotlin.math.cos(Math.toRadians(cLat)).coerceAtLeast(0.2)
-            val pxPerMeter = 0.42f // ~420m radius across dial
-            val cx = SCREEN / 2f
-            val cy = SCREEN * 0.50f
+            val pxPerMeter = when {
+                distanceToTurnM < 250.0 -> 0.65f
+                distanceToTurnM < 900.0 -> 0.42f
+                else -> 0.24f
+            }
+
+            c.save()
+            c.rotate(-bearingDeg, cx, cy)
 
             val path = android.graphics.Path()
             var started = false
@@ -1115,72 +1141,78 @@ object WatchFaceBuilder {
             }
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 12f
+                strokeWidth = 14f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
                 color = Color.parseColor("#5500E5FF")
             }
             val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 6f
+                strokeWidth = 7f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
                 color = Color.parseColor("#00E5FF")
             }
             c.drawPath(path, glowPaint)
             c.drawPath(path, routePaint)
+
+            // Highlight next turn point on map
+            nextTurnPoint?.let { (tLat, tLon) ->
+                val tx = cx + ((tLon - cLon) * metersPerDegLon * pxPerMeter).toFloat()
+                val ty = cy - ((tLat - cLat) * metersPerDegLat * pxPerMeter).toFloat()
+                c.drawCircle(tx, ty, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFB300") })
+                c.drawCircle(tx, ty, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            }
+            c.restore()
         }
 
-        // Current position chevron at center
-        c.save()
-        c.rotate(bearingDeg, SCREEN / 2f, SCREEN * 0.50f)
+        // 3. Heading-up chevron (always points straight ahead = UP)
         val chevron = android.graphics.Path().apply {
-            moveTo(SCREEN / 2f, SCREEN * 0.50f - 14f)
-            lineTo(SCREEN / 2f + 11f, SCREEN * 0.50f + 11f)
-            lineTo(SCREEN / 2f, SCREEN * 0.50f + 5f)
-            lineTo(SCREEN / 2f - 11f, SCREEN * 0.50f + 11f)
+            moveTo(cx, cy - 15f)
+            lineTo(cx + 12f, cy + 12f)
+            lineTo(cx, cy + 5f)
+            lineTo(cx - 12f, cy + 12f)
             close()
         }
         c.drawPath(chevron, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00FF9D") })
-        c.restore()
 
-        // Top Turn-by-Turn HUD Banner
-        val hudBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD0D1620") }
-        c.drawRoundRect(RectF(42f, 24f, SCREEN - 42f, 118f), 22f, 22f, hudBg)
+        // 4. Compact centered Top Turn-by-Turn HUD Banner (safe from circular bezel)
+        val hudBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E60D1620") }
+        c.drawRoundRect(RectF(56f, 28f, SCREEN - 56f, 114f), 20f, 20f, hudBg)
 
         val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#00E5FF")
-            textSize = 42f
+            textSize = 38f
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        c.drawText(arrow, 84f, 82f, arrowPaint)
+        c.drawText(arrow, 88f, 82f, arrowPaint)
 
         val distPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 30f
+            textSize = 27f
             typeface = Typeface.DEFAULT_BOLD
         }
-        c.drawText(distanceLabel, 118f, 66f, distPaint)
+        c.drawText(distanceLabel, 116f, 64f, distPaint)
 
         val etaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#69F0AE")
-            textSize = 18f
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.RIGHT
         }
-        c.drawText(etaLabel, SCREEN - 56f, 64f, etaPaint)
+        c.drawText(etaLabel, SCREEN - 68f, 64f, etaPaint)
 
         val streetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#B0BEC5")
-            textSize = 19f
+            textSize = 18f
         }
-        val clippedStreet = if (streetLabel.length > 18) streetLabel.take(17) + "…" else streetLabel
-        c.drawText(clippedStreet, 118f, 98f, streetPaint)
+        val clippedStreet = if (streetLabel.length > 16) streetLabel.take(15) + "…" else streetLabel
+        c.drawText(clippedStreet, 116f, 96f, streetPaint)
 
-        // Bottom clock backdrop so time digits stay crisp
-        val botBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CC0D1620") }
-        c.drawRect(0f, 220f, SCREEN.toFloat(), SCREEN.toFloat(), botBg)
+        // 5. Flat dark bottom bar for live watch clock (fast RLE)
+        val botBg = Paint().apply { color = Color.parseColor("#0D1620") }
+        c.drawRect(0f, 224f, SCREEN.toFloat(), SCREEN.toFloat(), botBg)
 
         return bmp
     }
@@ -1189,6 +1221,8 @@ object WatchFaceBuilder {
         osmTile: Bitmap?,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
+        nextTurnPoint: Pair<Double, Double>?,
+        distanceToTurnM: Double,
         bearingDeg: Float,
         arrow: String,
         distanceLabel: String,
@@ -1197,7 +1231,7 @@ object WatchFaceBuilder {
         battery: Int = 85
     ): ByteArray {
         val bg = renderNavigationDialBackground(
-            osmTile, center, routePoints, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+            osmTile, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
         )
         return buildPhotoDial(
             bgBitmap = bg,
@@ -1212,6 +1246,8 @@ object WatchFaceBuilder {
         osmTile: Bitmap?,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
+        nextTurnPoint: Pair<Double, Double>?,
+        distanceToTurnM: Double,
         bearingDeg: Float,
         arrow: String,
         distanceLabel: String,
@@ -1220,7 +1256,7 @@ object WatchFaceBuilder {
         battery: Int = 85
     ): Bitmap {
         val bg = renderNavigationDialBackground(
-            osmTile, center, routePoints, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+            osmTile, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
         )
         return renderPreviewComposite(
             style = WatchFaceStyle.PHOTO,
