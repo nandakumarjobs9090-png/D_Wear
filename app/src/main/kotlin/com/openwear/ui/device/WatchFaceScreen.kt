@@ -336,17 +336,29 @@ fun WatchFaceScreen(
             }
         }
 
-        // Upload button & progress
+        // Upload & Save Preview buttons
         item {
             StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Button(
-                    onClick = viewModel::uploadToWatch,
-                    enabled = !uiState.isBuilding && (uploadProgress == null || uploadProgress == 1f),
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(if (uiState.isBuilding) "Building .bin..." else "Upload to Watch")
+                    Button(
+                        onClick = viewModel::uploadToWatch,
+                        enabled = !uiState.isBuilding && (uploadProgress == null || uploadProgress == 1f),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (uiState.isBuilding) "Building..." else "Upload to Watch")
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.savePreviewImage(frameIdx) },
+                        enabled = uiState.previewFrames.isNotEmpty(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Save PNG")
+                    }
                 }
                 uploadProgress?.let { p ->
                     Spacer(Modifier.height(10.dp))
@@ -355,6 +367,10 @@ fun WatchFaceScreen(
                 uploadStatus?.let { st ->
                     Spacer(Modifier.height(6.dp))
                     Text(st, style = MaterialTheme.typography.bodySmall, color = TealPrimary)
+                }
+                uiState.saveStatus?.let { msg ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = BluePrimary)
                 }
             }
         }

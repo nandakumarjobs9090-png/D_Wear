@@ -1,9 +1,17 @@
 package com.openwear.viewmodel
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.Path
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.io.FileOutputStream
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleManager
@@ -28,7 +36,8 @@ data class WatchFaceUiState(
     val gifDelayMs: Int = 150,
     val isMultiFramePhoto: Boolean = false,
     val previewFrames: List<Bitmap> = emptyList(),
-    val isBuilding: Boolean = false
+    val isBuilding: Boolean = false,
+    val saveStatus: String? = null
 )
 
 @HiltViewModel
@@ -157,6 +166,49 @@ class WatchFaceViewModel @Inject constructor(
             }
             _uiState.value = _uiState.value.copy(isBuilding = false)
             bleManager.uploadWatchFace(bin)
+        }
+    }
+
+    fun savePreviewImage(frameIndex: Int = 0) {
+        val src = _uiState.value.previewFrames.getOrNull(frameIndex) ?: _uiState.value.previewFrames.firstOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // Circular-mask to match the round 360x360 watch bezel
+                val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                val path = Path().apply {
+                    addCircle(src.width / 2f, src.height / 2f, src.width / 2f, Path.Direction.CW)
+                }
+                canvas.clipPath(path)
+                canvas.drawBitmap(src, 0f, 0f, null)
+
+                val fileName = "DWear_WatchFace_${System.currentTimeMillis()}.png"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/D Wear")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        context.contentResolver.openOutputStream(uri)?.use { os ->
+                            out.compress(Bitmap.CompressFormat.PNG, 100, os)
+                        }
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        context.contentResolver.update(uri, values, null, null)
+                        _uiState.value = _uiState.value.copy(saveStatus = "Saved to Pictures/D Wear/$fileName")
+                    }
+                } else {
+                    val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "D Wear").apply { mkdirs() }
+                    val file = File(dir, fileName)
+                    FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    _uiState.value = _uiState.value.copy(saveStatus = "Saved: ${file.absolutePath}")
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(saveStatus = "Save failed: ${e.message}")
+            }
         }
     }
 }
