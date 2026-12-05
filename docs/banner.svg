@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="D Wear banner">
+<style>.r{fill:none;stroke-width:22;stroke-linecap:round;transform:rotate(-90deg);transform-origin:960px 190px}
+.a{stroke-dasharray:754;animation:a 5s ease-in-out infinite}.b{stroke-dasharray:553;animation:b 5s ease-in-out infinite}.c{stroke-dasharray:352;animation:c 5s ease-in-out infinite}
+@keyframes a{0%{stroke-dashoffset:754}35%,85%{stroke-dashoffset:166}100%{stroke-dashoffset:754}}
+@keyframes b{0%{stroke-dashoffset:553}35%,85%{stroke-dashoffset:44}100%{stroke-dashoffset:553}}
+@keyframes c{0%{stroke-dashoffset:352}35%,85%{stroke-dashoffset:141}100%{stroke-dashoffset:352}}
+.e{stroke-dasharray:1;animation:e 3.2s linear infinite}@keyframes e{0%{stroke-dashoffset:1}70%,100%{stroke-dashoffset:0}}</style>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#161b3a"/><stop offset="1" stop-color="#0d1128"/></linearGradient></defs>
+<rect width="1200" height="420" rx="32" fill="url(#g)"/>
+<text x="70" y="170" font-size="118" font-weight="800" fill="#eef0ff" font-family="Helvetica,Arial,sans-serif" letter-spacing="-4">D<tspan fill="#ff5a4d">.</tspan>Wear</text>
+<text x="74" y="228" font-size="28" fill="#9aa1c9" font-family="Helvetica,Arial,sans-serif">The brand left. Your watch didn’t.</text>
+<text x="74" y="266" font-size="20" fill="#5d6384" font-family="Helvetica,Arial,sans-serif">Open-source Android companion for the DIZO Watch R Talk Go</text>
+<path class="e" pathLength="1" d="M74 340h120l18-44 26 88 22-66 14 22h110l18-40 26 80 22-60 14 20h160" fill="none" stroke="#ff5a4d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="960" cy="190" r="120" class="r" stroke="#ff5a4d" opacity=".15"/><circle cx="960" cy="190" r="88" class="r" stroke="#2fd7c4" opacity=".15"/><circle cx="960" cy="190" r="56" class="r" stroke="#ffb43a" opacity=".15"/>
+<circle cx="960" cy="190" r="120" class="r a" stroke="#ff5a4d"/><circle cx="960" cy="190" r="88" class="r b" stroke="#2fd7c4"/><circle cx="960" cy="190" r="56" class="r c" stroke="#ffb43a"/></svg>

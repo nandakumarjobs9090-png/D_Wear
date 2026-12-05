@@ -1,15 +1,10 @@
 <div align="center">
 
-<img src="docs/d_wear_logo.png" alt="D Wear Logo" width="128" />
+<img src="docs/banner.svg" alt="D Wear: the brand left, your watch didn't" width="100%" />
 
-# D Wear
-
-**Open-source Android companion app built from BLE packet reverse engineering to bring discontinued smartwatches back to life — and add capabilities they never had from the factory.**
+<br/>
 
 <p>
-  <a href="https://d-wear-watch.web.app">
-    <img src="https://img.shields.io/badge/🌐%20Live%20Website-d--wear--watch-FF5A4D?style=for-the-badge" alt="Live Website" />
-  </a>
   <a href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk">
     <img src="https://img.shields.io/badge/⬇%20Direct%20Download-APK%20(Android%208.0%2B)-007BFF?style=for-the-badge" alt="Direct Download APK" />
   </a>
@@ -33,66 +28,112 @@
 
 ---
 
-## Website, Direct Download & Quick Start
+## What is D Wear?
 
-> **Website:** **[https://d-wear-watch.web.app](https://d-wear-watch.web.app)**  
-> **APK:** **[Download D Wear APK (Direct Link)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk)** — signed with a permanent certificate for seamless in-app OTA updates.
+When a smartwatch brand shuts down its companion app, perfectly good AMOLED hardware loses time sync, notifications, health history, weather, workouts and watch faces.
 
-1. Tap the **Direct Download APK** badge above and install `app-debug.apk` on Android 8.0+.
-2. Grant **Bluetooth / Nearby Devices**, **Location** (required by Android BLE scan, GPS navigation, and weather), and **Notification Access**.
+**D Wear** is a free, open-source Android app that replaces the discontinued companion app for the **DIZO Watch R Talk Go** (`RH304V001797`). It was built from BLE packet reverse engineering, runs **100% offline-first** with no ads and no account, and goes further than the factory app ever did: it puts **live map navigation on a watch that has no GPS**.
+
+<div align="center">
+<img src="docs/watch-faces.gif" alt="D Wear watch faces cycling every few seconds" width="300" />
+<br/>
+<sub>Real screenshots from the watch. Faces built on your phone with Watch Face Studio.</sub>
+</div>
+
+---
+
+## Download & Quick Start
+
+> **[Download D Wear APK (direct link)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk)**, signed with a permanent certificate so in-app OTA updates work smoothly.
+
+1. Install `app-debug.apk` on a phone running Android 8.0 or newer.
+2. Allow **Bluetooth / Nearby Devices**, **Location** (needed for BLE scanning, GPS navigation and weather) and **Notification Access**.
 3. Open **Watch → Start Scan** and connect to your **DIZO Watch R Talk Go**.
-4. Future releases update directly inside the app via **Settings → Check for Updates**.
+4. Future releases install from inside the app: **Settings → Check for Updates**.
 
 ---
 
-## Why D Wear Exists
+## Wrist Navigation: a map on a watch with no GPS
 
-When smartwatch brands shut down their companion apps or drop support, perfectly good AMOLED hardware loses time sync, notifications, health history, weather, workouts, and watch faces.
+Your phone does the positioning and routing. D Wear draws a heading-up mini-map every second and sends it to the watch face over Bluetooth, with no change to the watch firmware.
 
-**D Wear** replaces the discontinued companion app for the **DIZO Watch R Talk Go** (`RH304V001797`) with a clean, **100% offline-first, ad-free, zero-cloud** Android app — and goes further by projecting **turn-by-turn navigation & `360×360` mini-maps** directly onto the watch without modifying watch firmware.
+<div align="center">
+<img src="docs/navigation.svg" alt="Route on the phone and the mini-map on the watch, with turn alerts at 500, 250, 100 and 30 metres" width="640" />
+<br/>
+<sub>Illustration of the Navigate tab and the mini-map watch face.</sub>
+</div>
+
+<br/>
+
+**Phone GPS → OSRM route → mini-map render → Bluetooth → your wrist**
+
+| | |
+|---|---|
+| **1-second vector mini-map** (`0x26` / `0x27`) | Pure AMOLED `#000000`, heading-up, with radar range rings, a glowing cyan route line, an amber next-turn ring, a green heading arrow, `Xh Ym` ETA and a compact clock. Each frame is compressed to about 15–25 KB so it syncs fast. |
+| **Auto-wake before every turn** (`0xC5`) | Directional alerts (`↱` `↰` `⬆` `↺` `🏁`) at `500 m / 250 m / 100 m / 30 m`, refreshed every 14 s within `300 m` of a turn so the screen wakes on its own. |
+| **Google Maps notification bridge** | Forwards the ongoing Google Maps turn-by-turn notification to your watch automatically. |
+| **Drive, walk and cycle routing** | Nominatim search and OSRM turn-by-turn routing. No API keys. |
+| **5 map styles** (`osmdroid`) | Voyager, Dark, Satellite (Esri World Imagery), Terrain (OpenTopoMap) and Standard (OSM). |
+| **Phone map controls** | Expandable map (`360dp` ↔ `540dp`), Follow-Me heading-up camera, zoom, long-press pin drop, nearby POIs (Fuel, Food, Hospital, Parking, Cafe), recent places and a turn-by-turn step list. |
 
 ---
 
-## Standout Highlights
+## Health, Vitals & Workouts
 
-- **Wrist Navigation & `360×360` Mini-Map Projection:** Built-in OpenStreetMap + OSRM navigation tab on your phone that projects both **instant Turn-by-Turn wrist alerts (`0xC5`)** and a **1-Second Vector Mini-Map Watch Face (`0x26`/`0x27`)** onto your wrist — plus a **Google Maps Notification Bridge**.
-- **On-Device Watch Face Studio (`360×360`):** Compiles custom watch faces, animated GIFs, and edited photos directly on your phone into RGB565 + Row-RLE `.bin` dials with CRC32 verification — no cloud server required.
-- **Zero Fake Data:** Every step count, heart rate, SpO2, sleep stage, stress/fatigue/mood reading, and workout comes from real BLE packets and local Room persistence.
+<div align="center">
+<img src="docs/health.svg" alt="Activity rings, sleep and heart rate" width="100%" />
+</div>
+
+- **Summary dashboard:** three concentric Activity rings (Steps, Calories, Distance) and a 7-day chart. Tap **Customize** to reorder or hide the Heart Rate, Sleep, Blood Oxygen, Stress & Mood, Weather and Latest Workout cards.
+- **Home-screen widget:** live Steps, Heart Rate, Watch Battery % and Connection Status on your phone's home screen.
+- **Vitals:** on-demand Heart Rate and SpO2, 24-hour history charts, Stress / Fatigue / Mood trends (`0x44`), and **CSV / JSON** export.
+- **Guided 4-4-6 breath training:** live heart rate with Before / Lowest / After BPM and a session history. A 1-tap prompt appears when stress runs high.
+- **15 workout modes** (`0xFD`): Outdoor Walk, Run, Cycle, Jump Rope, Swimming, Badminton, Table Tennis, Mountaineering, Basketball, Football, Yoga, Gymnastics, Freestyle, Skiing and Strength. Start from phone or watch, pin favourites, filter by sport, and see Avg / Max HR and a 4-zone breakdown (Light / Moderate / Vigorous / Peak).
+- **Sleep:** stage breakdown plus a diagnostics card showing the raw `0x31` / `0x32` packets and a manual sync button.
+- **Zero fake data:** every number comes from real BLE packets and local Room storage.
 
 ---
 
-## Complete Feature Guide
+## Watch Face Studio (`360×360`)
 
-### 1. Summary Dashboard & Home-Screen Widget
-- **Daylight Apple Fitness / Zepp UI:** Concentric 3-ring Activity hero (**Steps**, **Calories**, **Distance**) + 7-day activity chart.
-- **Customizable Bento Grid:** Tap **Customize** on Summary to reorder or show/hide Heart Rate, Sleep, Blood Oxygen, Stress & Mood, Weather, and Latest Workout cards.
-- **Android Home-Screen Widget:** `DWearWidgetProvider` displays live **Steps**, **Heart Rate**, **Watch Battery %**, and **Connection Status** right on your phone home screen.
+Compile custom faces, animated GIFs and edited photos on your phone into RGB565 + Row-RLE `.bin` dials with CRC32 verification. No cloud server involved.
 
-### 2. Navigate & Watch Map Projection
-- **5 In-App Map Styles (`osmdroid`):** Switch between **Voyager**, **Dark**, **Satellite** (Esri World Imagery), **Terrain** (OpenTopoMap), and **Standard** (OSM).
-- **Interactive Controls:** Expandable map (`360dp` ↔ `540dp`), **Follow-Me** heading-up camera, **Zoom +/-**, **Long-Press Pin Drop**, **Nearby Quick POIs** (Fuel, Food, Hospital, Parking, Cafe), **Recent Places**, and an expandable **Turn-by-Turn Step List**.
-- **Drive / Walk / Cycle Routing:** Powered by **Nominatim** search and **OSRM** turn-by-turn routing (zero API keys).
-- **1-Second Vector Mini-Map (`0x26`/`0x27`):** Renders a pure AMOLED `#000000` heading-up mini-map with radar range rings, glowing cyan route polyline, amber next-turn target ring, green heading chevron, `Xh Ym` ETA, and a compact bottom clock (~15% height, freeing ~85% of the screen for the map) compressed to ~15–25 KB for fast BLE sync.
-- **Auto-Wake Before Every Turn (`0xC5`):** Pushes directional Unicode alerts (`↱`, `↰`, `⬆`, `↺`, `🏁`) at `500m / 250m / 100m / 30m` milestones and refreshes every 14s when within `300m` of a turn so the watch screen wakes automatically.
-- **Google Maps Notification Bridge (`0xC5`):** Automatically forwards ongoing Google Maps turn-by-turn notifications to your watch.
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="docs/faces/metal-157.png" width="150" alt="Metal 157" /><br/><sub><b>Metal 157</b><br/>Retro LCD</sub></td>
+    <td align="center"><img src="docs/faces/super-terminal.png" width="150" alt="Super Terminal" /><br/><sub><b>Super Terminal</b><br/>OLED HUD</sub></td>
+    <td align="center"><img src="docs/faces/gani-13-tactical.png" width="150" alt="Gani 13 Tactical" /><br/><sub><b>Gani 13 Tactical</b><br/>Pixel-map HUD</sub></td>
+    <td align="center"><img src="docs/faces/photo-face-1.png" width="150" alt="Custom photo face" /><br/><sub><b>Your photo</b><br/>Custom face</sub></td>
+    <td align="center"><img src="docs/faces/photo-face-2.png" width="150" alt="Custom photo face" /><br/><sub><b>Your photo</b><br/>Custom face</sub></td>
+  </tr>
+</table>
+</div>
 
-### 3. Watch Face Studio (`360×360`)
-- **Pinned Live Preview:** `172dp` circular watch bezel stays pinned at the top while scrolling controls, displaying your **real Steps, HR, Battery %, and 12h/24h time**.
-- **Store & Animated Presets:** Curated digital Store faces (*Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical*, *V2 Digital Amber*) and 5 animated presets (*Static Power*, *Neon Pulse*, *Radar Sweep*, *Starfield*, *Ocean Wave*).
-- **Compact 3-Tab Photo & GIF Editor:** **Crop & Filter** (drag-to-pan, `1.0×–3.0×` zoom, `90°` rotation, dim, GIF speed, color filters), **Clock & Font** (position, font style, independent **Clock Color**, 12h/24h preview), and **Widgets** (Date, Steps, HR, Battery, Vignette, Ticks) with automatic GIF frame-cap compression under the watch's `1 MiB` dial limit.
-- **Recent Watch Faces History:** Auto-saves uploaded dials locally (`filesDir/watchfaces/`). **Tap** for 1-click re-upload, or **long-press** to **Pin to Front**, **Rename**, **Edit** (reloads photo/GIF frames & adjustments), or **Delete**.
-- **Smart Upload / Stop / Retry Button:** Single action button switches cleanly between **Upload to Watch**, **Stop (XX%)**, and **Retry Upload** if rejected, plus `XX / 1024 KB` size readout and **Save PNG** export.
+- **Pinned live preview:** a `172dp` circular bezel stays at the top while you scroll, showing your real Steps, HR, Battery % and 12h/24h time.
+- **Store faces:** *Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical* and *V2 Digital Amber*.
+- **Animated presets:** *Static Power*, *Neon Pulse*, *Radar Sweep*, *Starfield* and *Ocean Wave*, automatically frame-capped to stay under the watch's `1 MiB` dial limit.
+- **3-tab photo & GIF editor:**
+  - **Crop & Filter:** drag-to-pan, `1.0×–3.0×` zoom, `90°` rotation, dim, GIF speed (`80–450 ms`) and colour filters.
+  - **Clock & Font:** position, font style, independent clock colour and a 12h/24h preview.
+  - **Widgets:** Date, Steps, HR, Battery, Vignette and Ticks.
+- **Recent faces history:** uploaded dials are saved locally (`filesDir/watchfaces/`). Tap to re-upload in one step, or long-press to **Pin**, **Rename**, **Edit** or **Delete**.
+- **Smart upload button:** switches between **Upload to Watch**, **Stop (XX%)** and **Retry Upload**, with an `XX / 1024 KB` size readout and **Save PNG** export.
 
-### 4. Health, Vitals, Sleep & 15 Workouts
-- **Vitals (`Heart Rate`, `SpO2`, `Stress/Fatigue/Mood`):** On-demand measurements, 24-hour history charts, **Stress/Fatigue/Mood (`0x44`)** trend tracking with a 1-tap **"Start 1-min Breath Training"** prompt on high stress, and **CSV / JSON** export.
-- **Guided 4-4-6 Breath Training:** Live heart rate tracking with **Before / Lowest / After BPM** comparison and persistent **Session History** showing BPM drop across sessions.
-- **15 Watch Workout Modes (`0xFD`):** Start/stop from phone or watch across Outdoor Walk, Run, Cycle, Jump Rope, Swimming, Badminton, Table Tennis, Mountaineering, Basketball, Football, Yoga, Gymnastics, Freestyle, Skiing, and Strength — with **Long-Press Pinned Favorites**, **Sport Filter**, **Avg / Max HR**, and **4-Zone HR breakdown** (`Light / Moderate / Vigorous / Peak`).
-- **Sleep & Packet Diagnostics:** Sleep stages breakdown + **Sleep Sync Diagnostics** card displaying raw captured `0x31`/`0x32` packets and manual sync trigger.
+---
 
-### 5. Watch & Companion Controls
-- **Unified Watch Card:** Single top card showing **Start Scan / Reconnect** when disconnected and Watch Name, Battery %, and **Disconnect** when paired, with **Auto-Reconnect** in background and auto-hidden Connection Help once paired.
-- **Quick Watch Toggles:** 1-tap switches for **DND**, **Wake Alarm**, **Drink Water**, and **Sedentary Alert**, plus **Find Watch**, **Find Phone**, and **Sync Now**.
-- **Per-App Notification Filter:** Choose exactly which installed apps forward notifications to the watch (`0xC5`).
+## Watch & Companion Controls
+
+- **Unified watch card:** Start Scan / Reconnect when disconnected, and watch name, battery and Disconnect when paired. It reconnects in the background.
+- **Quick toggles:** **DND**, **Wake Alarm**, **Drink Water** and **Sedentary Alert**, plus **Find Watch**, **Find Phone** and **Sync Now**.
+- **Per-app notification filter:** choose exactly which installed apps forward notifications to the watch (`0xC5`).
+- **Auto sync on connect:** time, 12/24h format, units, user profile, weather and battery.
+
+---
+
+## Privacy
+
+No account, no ads, no tracking, and no D Wear servers. Your health data lives in a local Room database on your phone. The only network requests are map search and routing, which go to free OpenStreetMap services (Nominatim and OSRM) without an API key.
 
 ---
 
@@ -105,10 +146,10 @@ When smartwatch brands shut down their companion apps or drop support, perfectly
 | `000055ff` + `000056ff` (`34f2`) | `0x31`, `0x32` | Sleep session headers & sleep stage packets |
 | `000055ff` (`33f1`) | `0x44` | Stress, fatigue & mood telemetry + on-demand scan |
 | `000055ff` (`33f1`) | `0xFD` | 15 sport workout start/stop & live 14-byte telemetry |
-| `000055ff` (`33f1`) | `0xC5` | Chunked UTF-16BE notifications & Turn-by-Turn alerts |
+| `000055ff` (`33f1`) | `0xC5` | Chunked UTF-16BE notifications & turn-by-turn alerts |
 | `000055ff` + `000056ff` (`34f1`) | `0x26`, `0x27` | `360×360` RLE watch face & mini-map dial upload (`4 KiB` block-acked) |
 
-> **Safety Guardrail:** Firmware OTA (`00006287`) and factory reset (`0xAD`) commands are intentionally excluded to prevent bricking the watch.
+> **Safety guardrail:** firmware OTA (`00006287`) and factory reset (`0xAD`) commands are intentionally excluded so the app can't brick your watch.
 
 ---
 
@@ -118,16 +159,17 @@ When smartwatch brands shut down their companion apps or drop support, perfectly
 |---|---|
 | **UI** | Jetpack Compose, Material 3, Navigation Compose |
 | **State & DI** | ViewModel, Kotlin `StateFlow`, Dagger Hilt |
-| **Local Storage** | Room Database v2 (`heart_rate`, `steps`, `sleep`, `spo2`, `workouts`, `breath_sessions`, `stress_records`, `devices`) |
-| **BLE Stack** | Serialized `BluetoothGatt` command queue + foreground `BleConnectionService` + `OpenWearNotificationListener` |
-| **Maps & Routing** | `osmdroid` (`6.1.18`), Nominatim Geocoding, OSRM Turn-by-Turn API |
-| **Watch Face Engine** | On-device `Canvas` → RGB565 → Row-RLE `.bin` builder with CRC32 |
-| **CI / CD** | GitHub Actions automated signed builds published to `latest-dev` |
+| **Local storage** | Room Database v2 (`heart_rate`, `steps`, `sleep`, `spo2`, `workouts`, `breath_sessions`, `stress_records`, `devices`) |
+| **BLE stack** | Serialized `BluetoothGatt` command queue, foreground `BleConnectionService` and `OpenWearNotificationListener` |
+| **Maps & routing** | `osmdroid` (`6.1.18`), Nominatim geocoding, OSRM turn-by-turn API |
+| **Watch face engine** | On-device `Canvas` → RGB565 → Row-RLE `.bin` builder with CRC32 |
+| **CI / CD** | GitHub Actions signed builds published to `latest-dev` |
 
-### Verified Hardware
-| Device | Verified Firmware | Display | Status |
+### Verified hardware
+
+| Device | Verified firmware | Display | Status |
 |---|---|---|---|
-| **DIZO Watch R Talk Go** | `RH304V001797` | `360×360` AMOLED (`1 MiB` dial limit) | Fully Supported |
+| **DIZO Watch R Talk Go** | `RH304V001797` | `360×360` AMOLED (`1 MiB` dial limit) | Fully supported |
 
 ---
 
@@ -146,3 +188,5 @@ Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution details.
+
+<sub>D Wear is an independent open-source project and is not affiliated with DIZO.</sub>
