@@ -24,9 +24,9 @@ data class BottomNavItem(
 )
 
 val bottomNavItems = listOf(
-    BottomNavItem(Screen.Today, "Today", Icons.Filled.Home, Icons.Outlined.Home),
-    BottomNavItem(Screen.Fitness, "Fitness", Icons.Filled.FitnessCenter, Icons.Outlined.FitnessCenter),
+    BottomNavItem(Screen.Today, "Summary", Icons.Filled.Home, Icons.Outlined.Home),
+    BottomNavItem(Screen.Fitness, "Activity", Icons.Filled.DirectionsRun, Icons.Outlined.DirectionsRun),
     BottomNavItem(Screen.Sleep, "Sleep", Icons.Filled.Bedtime, Icons.Outlined.Bedtime),
-    BottomNavItem(Screen.Health, "Health", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
-    BottomNavItem(Screen.Device, "Device", Icons.Filled.Watch, Icons.Outlined.Watch),
+    BottomNavItem(Screen.Health, "Vitals", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
+    BottomNavItem(Screen.Device, "Watch", Icons.Filled.Watch, Icons.Outlined.Watch),
 )

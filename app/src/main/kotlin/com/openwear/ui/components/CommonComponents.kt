@@ -1,6 +1,7 @@
 package com.openwear.ui.components
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -86,7 +87,65 @@ fun RingProgressIndicator(
 }
 
 /**
- * A stat card in Google Fit card style.
+ * Apple Watch / Zepp–style concentric 3-ring activity gauge.
+ */
+@Composable
+fun TripleActivityRings(
+    stepsProgress: Float,
+    caloriesProgress: Float,
+    distanceProgress: Float,
+    modifier: Modifier = Modifier,
+    size: Dp = 152.dp,
+    strokeWidth: Dp = 13.dp,
+    stepsColor: Color = Color(0xFF28CD41),
+    caloriesColor: Color = Color(0xFFFA114F),
+    distanceColor: Color = Color(0xFF00C7BE)
+) {
+    val sProg by animateFloatAsState(stepsProgress.coerceIn(0f, 1f), tween(900, easing = EaseOutCubic), label = "sRing")
+    val cProg by animateFloatAsState(caloriesProgress.coerceIn(0f, 1f), tween(900, easing = EaseOutCubic), label = "cRing")
+    val dProg by animateFloatAsState(distanceProgress.coerceIn(0f, 1f), tween(900, easing = EaseOutCubic), label = "dRing")
+
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidth.toPx()
+        val gap = sw * 0.28f
+        val rings = listOf(
+            Triple(0f, sProg, stepsColor),
+            Triple(sw + gap, cProg, caloriesColor),
+            Triple((sw + gap) * 2f, dProg, distanceColor)
+        )
+        rings.forEach { (offset, prog, color) ->
+            val inset = sw / 2f + offset
+            val arcDim = this.size.width - inset * 2f
+            if (arcDim > 0f) {
+                val topLeft = Offset(inset, inset)
+                val arcSize = Size(arcDim, arcDim)
+                drawArc(
+                    color = color.copy(alpha = 0.16f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+                if (prog > 0.005f) {
+                    drawArc(
+                        color = color,
+                        startAngle = -90f,
+                        sweepAngle = 360f * prog,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = sw, cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean Apple Health / Zepp–style flat card with hairline border.
  */
 @Composable
 fun StatCard(
@@ -95,14 +154,15 @@ fun StatCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(18.dp),
             content = content
         )
     }

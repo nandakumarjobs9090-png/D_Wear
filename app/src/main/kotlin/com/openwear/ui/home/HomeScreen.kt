@@ -2,6 +2,7 @@ package com.openwear.ui.home
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -35,63 +36,87 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val today = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date())
+    val today = SimpleDateFormat("EEEE, MMM d", Locale.US).format(Date()).uppercase(Locale.US)
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(bottom = 100.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(bottom = 104.dp)
     ) {
-        // Top Bar
+        // Apple Fitness / Zepp Top Header
         item {
             HomeTopBar(
-                greeting = uiState.greetingText,
                 dateText = today,
                 isConnected = uiState.connectionState is BleConnectionState.Connected,
                 battery = uiState.battery,
+                onWatchPillClick = onNavigateToDevice,
                 onSettingsClick = onNavigateToSettings
             )
         }
 
-        // Main Activity Ring + Stats
+        // Hero 3-Ring Activity Card (Steps, Move/Calories, Distance)
         item {
             MainActivityCard(uiState = uiState)
         }
 
-        // Quick Stats Row
+        // 2-Column Bento Vitals Row: Heart Rate + SpO2
         item {
-            QuickStatsRow(uiState = uiState)
-        }
-
-        // Heart Rate Card
-        item {
-            HeartRateCard(
-                heartRate = uiState.heartRate,
-                hrSamples = uiState.hrSamples
-            )
-        }
-
-        // Weather Card
-        if (uiState.weatherTemp != null) {
-            item {
-                WeatherCard(
-                    temp = uiState.weatherTemp,
-                    condition = uiState.weatherCondition,
-                    emoji = uiState.weatherEmoji
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BentoMetricCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Heart Rate",
+                    value = uiState.heartRate?.toString() ?: "--",
+                    unit = "BPM",
+                    subtitle = if (uiState.hrSamples.isNotEmpty()) "${uiState.hrSamples.size} readings today" else "Tap Vitals to measure",
+                    accentColor = CoralPrimary,
+                    icon = Icons.Default.Favorite
+                )
+                BentoMetricCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Blood Oxygen",
+                    value = uiState.spO2?.toString() ?: "--",
+                    unit = "%",
+                    subtitle = "SpO2 saturation",
+                    accentColor = BluePrimary,
+                    icon = Icons.Default.Air
                 )
             }
         }
 
-        // Sleep Card
+        // 2-Column Bento Row: Sleep + Weather
         item {
-            SleepSummaryCard(sleepHours = uiState.sleepHours)
-        }
-
-        // SpO2 Card — always show
-        item {
-            SpO2Card(percent = uiState.spO2)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BentoMetricCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Sleep",
+                    value = if (uiState.sleepHours > 0f) "%.1f".format(uiState.sleepHours) else "--",
+                    unit = "hrs",
+                    subtitle = "Last night",
+                    accentColor = PurplePrimary,
+                    icon = Icons.Default.Bedtime
+                )
+                BentoMetricCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Weather",
+                    value = uiState.weatherTemp?.let { "${it.toInt()}°" } ?: "--",
+                    unit = uiState.weatherEmoji ?: "",
+                    subtitle = uiState.weatherCondition ?: "Syncing weather",
+                    accentColor = BrandBlue,
+                    icon = Icons.Default.WbSunny
+                )
+            }
         }
 
         // Weekly activity bar chart
@@ -105,48 +130,85 @@ fun HomeScreen(
 
 @Composable
 private fun HomeTopBar(
-    greeting: String,
     dateText: String,
     isConnected: Boolean,
     battery: Int?,
+    onWatchPillClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
             Text(
-                text = greeting,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
+                text = dateText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = dateText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Summary",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ConnectionBadge(isConnected = isConnected)
+            // Tappable Watch Status Pill
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onWatchPillClick),
+                shape = RoundedCornerShape(50),
+                color = if (isConnected) GreenPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    if (isConnected) GreenPrimary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isConnected) GreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                    Text(
+                        text = if (isConnected) {
+                            if (battery != null) "Talk Go • $battery%" else "Talk Go"
+                        } else {
+                            "Connect Watch"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isConnected) GreenPrimary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
             IconButton(
                 onClick = onSettingsClick,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = "Settings",
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -155,89 +217,162 @@ private fun HomeTopBar(
 
 @Composable
 private fun MainActivityCard(uiState: com.openwear.viewmodel.HomeUiState) {
-    val progress = (uiState.steps.toFloat() / uiState.stepsGoal).coerceIn(0f, 1f)
+    val stepsProgress = (uiState.steps.toFloat() / uiState.stepsGoal).coerceIn(0f, 1f)
+    val calProgress = (uiState.calories.toFloat() / 400f).coerceIn(0f, 1f)
+    val distProgress = (uiState.distanceKm / 5.0f).coerceIn(0f, 1f)
 
     StatCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 18.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Ring
-            RingProgressIndicator(
-                progress = progress,
-                size = 150.dp,
-                strokeWidth = 16.dp,
-                primaryColor = TealPrimary
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = uiState.steps.toString(),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "/ ${uiState.stepsGoal}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "steps",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TealPrimary
-                    )
-                }
-            }
+            TripleActivityRings(
+                stepsProgress = stepsProgress,
+                caloriesProgress = calProgress,
+                distanceProgress = distProgress,
+                size = 148.dp,
+                strokeWidth = 13.dp,
+                stepsColor = GreenPrimary,
+                caloriesColor = OrangePrimary,
+                distanceColor = CyanStand
+            )
 
-            // Right side stats
             Column(
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.padding(start = 24.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 20.dp)
             ) {
-                SideStatItem(
-                    icon = Icons.Default.LocalFireDepartment,
+                RingMetricRow(
+                    label = "STEPS",
+                    value = "${uiState.steps}",
+                    goal = "/ ${uiState.stepsGoal}",
+                    color = GreenPrimary
+                )
+                RingMetricRow(
+                    label = "MOVE",
                     value = "${uiState.calories}",
-                    label = "Cal",
+                    goal = "kcal",
                     color = OrangePrimary
                 )
-                SideStatItem(
-                    icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                    value = "${"%.1f".format(uiState.distanceKm)}",
-                    label = "km",
-                    color = TealPrimary
-                )
-                SideStatItem(
-                    icon = Icons.Default.Bedtime,
-                    value = "${"%.1f".format(uiState.sleepHours)}h",
-                    label = "Sleep",
-                    color = PurplePrimary
+                RingMetricRow(
+                    label = "DISTANCE",
+                    value = "%.2f".format(uiState.distanceKm),
+                    goal = "km",
+                    color = CyanStand
                 )
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(12.dp))
-
-        // Progress bar
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(50)),
-            color = TealPrimary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+@Composable
+private fun RingMetricRow(
+    label: String,
+    value: String,
+    goal: String,
+    color: Color
+) {
+    Column {
         Text(
-            text = "${(progress * 100).toInt()}% of daily goal",
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            ),
+            color = color
+        )
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = goal,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoMetricCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    value: String,
+    unit: String,
+    subtitle: String,
+    accentColor: Color,
+    icon: ImageVector
+) {
+    StatCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = accentColor
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (unit.isNotBlank()) {
+                Text(
+                    text = unit,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = subtitle,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
+            maxLines = 1
         )
     }
 }

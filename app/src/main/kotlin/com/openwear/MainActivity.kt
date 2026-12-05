@@ -9,11 +9,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -163,35 +165,46 @@ private fun OpenWearBottomBar(
     currentDestination: androidx.navigation.NavDestination?,
     onNavigate: (Screen) -> Unit
 ) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp
-    ) {
-        bottomNavItems.forEach { item ->
-            val isSelected = currentDestination?.hierarchy?.any {
-                it.route == item.screen.route
-            } == true
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        HorizontalDivider(
+            thickness = 0.6.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        )
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
+        ) {
+            bottomNavItems.forEach { item ->
+                val isSelected = currentDestination?.hierarchy?.any {
+                    it.route == item.screen.route
+                } == true
 
-            NavigationBarItem(
-                icon = {
-                    Crossfade(targetState = isSelected, label = "nav_icon") { selected ->
-                        Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.label
+                NavigationBarItem(
+                    icon = {
+                        Crossfade(targetState = isSelected, label = "nav_icon") { selected ->
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label
+                            )
+                        }
+                    },
+                    label = {
+                        Text(
+                            item.label,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         )
-                    }
-                },
-                label = { Text(item.label) },
-                selected = isSelected,
-                onClick = { onNavigate(item.screen) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                    },
+                    selected = isSelected,
+                    onClick = { onNavigate(item.screen) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    )
                 )
-            )
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -39,32 +40,32 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Teal80,
-    onPrimary = Teal20,
+    primary = BrandBlue,
+    onPrimary = White,
     primaryContainer = Teal30,
     onPrimaryContainer = Teal90,
     secondary = Purple80,
     onSecondary = Purple20,
     secondaryContainer = Purple40,
     onSecondaryContainer = Purple80,
-    tertiary = Coral80,
-    onTertiary = Coral40,
+    tertiary = CoralPrimary,
+    onTertiary = White,
     tertiaryContainer = Coral40,
     onTertiaryContainer = Coral80,
     background = BackgroundDark,
-    onBackground = Grey90,
+    onBackground = White,
     surface = SurfaceCardDark,
-    onSurface = Grey90,
-    surfaceVariant = Grey20,
-    onSurfaceVariant = Grey80,
-    outline = Grey30,
-    error = Coral80,
+    onSurface = White,
+    surfaceVariant = Color(0xFF2C2C2E),
+    onSurfaceVariant = Color(0xFF98989F),
+    outline = Color(0xFF38383A),
+    error = CoralPrimary,
 )
 
 @Composable
 fun OpenWearTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
