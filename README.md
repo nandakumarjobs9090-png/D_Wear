@@ -7,6 +7,9 @@
 **Open-source Android companion app built from BLE packet reverse engineering to bring discontinued smartwatches back to life — and add capabilities they never had from the factory.**
 
 <p>
+  <a href="https://studio-6811924989-e691c.web.app">
+    <img src="https://img.shields.io/badge/🌐%20Live%20Website-d--wear-FF5A4D?style=for-the-badge" alt="Live Website" />
+  </a>
   <a href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk">
     <img src="https://img.shields.io/badge/⬇%20Direct%20Download-APK%20(Android%208.0%2B)-007BFF?style=for-the-badge" alt="Direct Download APK" />
   </a>
@@ -30,9 +33,10 @@
 
 ---
 
-## Direct Download & Quick Start
+## Website, Direct Download & Quick Start
 
-> **[Download D Wear APK (Direct Link)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk)** — signed with a permanent certificate for seamless in-app OTA updates.
+> **Website:** **[https://studio-6811924989-e691c.web.app](https://studio-6811924989-e691c.web.app)**  
+> **APK:** **[Download D Wear APK (Direct Link)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk)** — signed with a permanent certificate for seamless in-app OTA updates.
 
 1. Tap the **Direct Download APK** badge above and install `app-debug.apk` on Android 8.0+.
 2. Grant **Bluetooth / Nearby Devices**, **Location** (required by Android BLE scan, GPS navigation, and weather), and **Notification Access**.
