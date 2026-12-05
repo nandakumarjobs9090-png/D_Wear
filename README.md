@@ -53,7 +53,9 @@ When smartwatch manufacturers discontinue their companion apps or pull them from
 | Category | Capabilities |
 |---|---|
 | **Health & Activity Sync** | Hourly & daily steps, distance, calories, sleep stages (deep / light / awake), 24-hour heart rate + daily min/max/avg, 24-hour SpO2, auto time/units/profile sync, and multi-day weather push |
-| **Live Telemetry & Workouts** | On-demand Heart Rate & SpO2 measurements, watch-triggered workout sessions with real-time telemetry, and one-tap **CSV / JSON** health data export |
+| **Live Telemetry, Stress & Breath** | On-demand Heart Rate, SpO2, **Stress / Fatigue / Mood** (`0x44`), **Guided 4-4-6 Breath Training** with Before/Lowest/After HR comparison, and one-tap **CSV / JSON** health export |
+| **15 Watch Workout Modes** | Start/stop workouts from phone or watch (`0xFD`) with real-time HR, steps, pace & calories: Outdoor Walk, Run, Cycle, Jump Rope, Swimming, Badminton, Table Tennis, Mountaineering, Basketball, Football, Yoga, Gymnastics, Freestyle, Skiing, and Strength |
+| **Apple Fitness / Zepp UI** | Daylight-first dashboard with concentric 3-ring Activity hero (Steps, Move, Distance), 2-column Bento Vitals/Sleep/Weather grid, and tappable Watch Status pill |
 | **Watch Face Studio (`360×360`)** | On-device RGB565 + row-RLE `.bin` compiler with CRC32 verification, curated digital Store presets (*Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical*, *V2 Digital Amber*), 5 animated presets, and **Save PNG** preview export |
 | **Photo & GIF Face Editor** | Turn any photo or animated GIF into a watch face with drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, color filters, clock position, digit font styles, GIF speed, and live widget toggles |
 | **Smart Companion** | Real-time app notification forwarding (`0xC5` UTF-16BE), Find Watch, Find Phone (ringtone + vibration), Alarms, Sedentary & Drink Water reminders, and Do Not Disturb (DND) |
