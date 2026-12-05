@@ -83,7 +83,8 @@ data class PhotoEditorConfig(
     val showBattery: Boolean = true,
     val showTicks: Boolean = false,
     val clockColor: Int = Color.WHITE,
-    val use12Hour: Boolean = false
+    val use12Hour: Boolean = false,
+    val compactClock: Boolean = false
 )
 
 data class PreviewTelemetry(
@@ -798,14 +799,23 @@ object WatchFaceBuilder {
                 DigitFontStyle.SEVEN_SEG -> Typeface.DEFAULT_BOLD
             }
             val seg = photoConfig.fontStyle == DigitFontStyle.SEVEN_SEG
-            val clockY = when (photoConfig.clockPosition) {
-                ClockPosition.TOP -> 40
-                ClockPosition.CENTER -> 136
-                ClockPosition.BOTTOM -> 228
+            val clockY = when {
+                photoConfig.compactClock -> 312
+                photoConfig.clockPosition == ClockPosition.TOP -> 40
+                photoConfig.clockPosition == ClockPosition.CENTER -> 136
+                else -> 228
             }
-            val dw = if (photoConfig.clockPosition == ClockPosition.CENTER) 44 else 32
-            val dh = if (photoConfig.clockPosition == ClockPosition.CENTER) 70 else 50
-            val cw = (dw * 0.45f).toInt().coerceAtLeast(10)
+            val dw = when {
+                photoConfig.compactClock -> 18
+                photoConfig.clockPosition == ClockPosition.CENTER -> 44
+                else -> 32
+            }
+            val dh = when {
+                photoConfig.compactClock -> 28
+                photoConfig.clockPosition == ClockPosition.CENTER -> 70
+                else -> 50
+            }
+            val cw = (dw * 0.45f).toInt().coerceAtLeast(8)
             val clockX = (SCREEN - (dw * 4 + cw)) / 2
             addClock(clockX, clockY, dw, dh, photoConfig.clockColor, tf, seg)
 
@@ -1046,11 +1056,13 @@ object WatchFaceBuilder {
         showHeart = false,
         showBattery = false,
         showTicks = false,
-        clockColor = Color.WHITE
+        clockColor = Color.WHITE,
+        compactClock = true
     )
 
     private fun renderNavigationDialBackground(
         osmTile: Bitmap?,
+        fastVectorMode: Boolean,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
         nextTurnPoint: Pair<Double, Double>?,
@@ -1063,13 +1075,13 @@ object WatchFaceBuilder {
     ): Bitmap {
         val bmp = Bitmap.createBitmap(SCREEN, SCREEN, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.parseColor("#0B1117"))
+        c.drawColor(Color.BLACK)
 
         val cx = SCREEN / 2f
-        val cy = SCREEN * 0.52f
+        val cy = SCREEN * 0.56f
 
-        // 1. Draw heading-up rotated & dark-tinted OSM map tile (or tactical grid)
-        if (osmTile != null) {
+        // 1. Draw Fast Vector AMOLED radar/grid OR heading-up OSM map tile
+        if (!fastVectorMode && osmTile != null) {
             val scaledSize = (SCREEN * 1.45f).toInt()
             val scaled = Bitmap.createScaledBitmap(osmTile, scaledSize, scaledSize, true)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1089,7 +1101,6 @@ object WatchFaceBuilder {
             c.drawBitmap(scaled, cx - scaledSize / 2f, cy - scaledSize / 2f, paint)
             c.restore()
 
-            // Quantize background tones to 16-step buckets so Row-RLE compresses 2-3x smaller
             val px = IntArray(SCREEN * SCREEN)
             bmp.getPixels(px, 0, SCREEN, 0, 0, SCREEN, SCREEN)
             for (i in px.indices) {
@@ -1101,14 +1112,16 @@ object WatchFaceBuilder {
             }
             bmp.setPixels(px, 0, SCREEN, 0, 0, SCREEN, SCREEN)
         } else {
-            val gridPaint = Paint().apply {
-                color = Color.parseColor("#18222C")
+            // Fast 1-second Vector Map: AMOLED black + subtle radar rings & cardinal axis (compresses ~15-25 KB)
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
                 strokeWidth = 1.5f
+                color = Color.parseColor("#182834")
             }
-            for (g in 45 until SCREEN step 45) {
-                c.drawLine(g.toFloat(), 0f, g.toFloat(), SCREEN.toFloat(), gridPaint)
-                c.drawLine(0f, g.toFloat(), SCREEN.toFloat(), g.toFloat(), gridPaint)
-            }
+            c.drawCircle(cx, cy, 55f, ringPaint)
+            c.drawCircle(cx, cy, 110f, ringPaint)
+            c.drawLine(cx, 116f, cx, 302f, ringPaint)
+            c.drawLine(36f, cy, SCREEN - 36f, cy, ringPaint)
         }
 
         // 2. Draw heading-up rotated route polyline + next-turn ring
@@ -1210,15 +1223,16 @@ object WatchFaceBuilder {
         val clippedStreet = if (streetLabel.length > 16) streetLabel.take(15) + "…" else streetLabel
         c.drawText(clippedStreet, 116f, 96f, streetPaint)
 
-        // 5. Flat dark bottom bar for live watch clock (fast RLE)
-        val botBg = Paint().apply { color = Color.parseColor("#0D1620") }
-        c.drawRect(0f, 224f, SCREEN.toFloat(), SCREEN.toFloat(), botBg)
+        // 5. Compact bottom clock bar (~15% height, freeing 85% of screen for map)
+        val botBg = Paint().apply { color = Color.parseColor("#080D14") }
+        c.drawRect(0f, 304f, SCREEN.toFloat(), SCREEN.toFloat(), botBg)
 
         return bmp
     }
 
     fun buildNavigationDial(
         osmTile: Bitmap?,
+        fastVectorMode: Boolean = true,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
         nextTurnPoint: Pair<Double, Double>?,
@@ -1231,7 +1245,7 @@ object WatchFaceBuilder {
         battery: Int = 85
     ): ByteArray {
         val bg = renderNavigationDialBackground(
-            osmTile, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+            osmTile, fastVectorMode, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
         )
         return buildPhotoDial(
             bgBitmap = bg,
@@ -1244,6 +1258,7 @@ object WatchFaceBuilder {
 
     fun renderNavigationPreview(
         osmTile: Bitmap?,
+        fastVectorMode: Boolean = true,
         center: Pair<Double, Double>?,
         routePoints: List<Pair<Double, Double>>,
         nextTurnPoint: Pair<Double, Double>?,
@@ -1256,7 +1271,7 @@ object WatchFaceBuilder {
         battery: Int = 85
     ): Bitmap {
         val bg = renderNavigationDialBackground(
-            osmTile, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+            osmTile, fastVectorMode, center, routePoints, nextTurnPoint, distanceToTurnM, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
         )
         return renderPreviewComposite(
             style = WatchFaceStyle.PHOTO,

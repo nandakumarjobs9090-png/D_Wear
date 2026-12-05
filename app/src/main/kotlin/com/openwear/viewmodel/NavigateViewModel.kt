@@ -73,6 +73,14 @@ class NavigateViewModel @Inject constructor(
         navigationManager.setAutoMiniMapEnabled(enabled)
     }
 
+    fun setFastVectorMapEnabled(enabled: Boolean) {
+        navigationManager.setFastVectorMapEnabled(enabled)
+    }
+
+    fun setAutoWakeNearTurn(enabled: Boolean) {
+        navigationManager.setAutoWakeNearTurn(enabled)
+    }
+
     fun setGmapsBridgeEnabled(enabled: Boolean) {
         navigationManager.setGmapsBridgeEnabled(enabled)
     }

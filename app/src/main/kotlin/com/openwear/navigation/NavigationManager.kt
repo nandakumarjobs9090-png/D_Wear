@@ -70,6 +70,8 @@ data class NavigationState(
     val etaMinutes: Int = 0,
     val turnAlertsEnabled: Boolean = true,
     val autoMiniMapEnabled: Boolean = false,
+    val fastVectorMapEnabled: Boolean = true,
+    val autoWakeNearTurn: Boolean = true,
     val gmapsBridgeEnabled: Boolean = true,
     val miniMapPreview: Bitmap? = null,
     val isProjectingMap: Boolean = false,
@@ -92,6 +94,7 @@ class NavigationManager @Inject constructor(
 
     private var lastAlertMilestone: Int = Int.MAX_VALUE
     private var lastProjectedStepIdx: Int = -1
+    private var lastWakeAlertTs: Long = 0L
     private var isListeningGps = false
 
     private val gpsListener = LocationListener { loc ->
@@ -121,6 +124,15 @@ class NavigationManager @Inject constructor(
 
     fun setAutoMiniMapEnabled(enabled: Boolean) {
         _state.value = _state.value.copy(autoMiniMapEnabled = enabled)
+    }
+
+    fun setFastVectorMapEnabled(enabled: Boolean) {
+        _state.value = _state.value.copy(fastVectorMapEnabled = enabled)
+        refreshMiniMapPreview()
+    }
+
+    fun setAutoWakeNearTurn(enabled: Boolean) {
+        _state.value = _state.value.copy(autoWakeNearTurn = enabled)
     }
 
     fun setGmapsBridgeEnabled(enabled: Boolean) {
@@ -345,7 +357,14 @@ class NavigationManager @Inject constructor(
         }
         if (updatedState.turnAlertsEnabled && milestone < lastAlertMilestone) {
             lastAlertMilestone = milestone
+            lastWakeAlertTs = System.currentTimeMillis()
             pushTurnAlertToWatch(step, distToTurn)
+        } else if (updatedState.turnAlertsEnabled && updatedState.autoWakeNearTurn && distToTurn <= 300.0) {
+            val now = System.currentTimeMillis()
+            if (now - lastWakeAlertTs >= 14_000L) {
+                lastWakeAlertTs = now
+                pushTurnAlertToWatch(step, distToTurn)
+            }
         }
 
         // Auto-project 360x360 Mini-Map dial on new step
@@ -376,8 +395,8 @@ class NavigationManager @Inject constructor(
         if (_state.value.isProjectingMap) return
         scope.launch {
             _state.value = _state.value.copy(isProjectingMap = true, statusMessage = "Rendering 360×360 mini-map...")
-            val tileBmp = fetchCenterOsmTile(_state.value.currentLocation)
             val st = _state.value
+            val tileBmp = if (st.fastVectorMapEnabled) null else fetchCenterOsmTile(st.currentLocation)
             val step = st.steps.getOrNull(st.currentStepIndex)
             val distLabel = if (st.distanceToNextTurnM >= 1000) {
                 "%.1f km".format(st.distanceToNextTurnM / 1000.0)
@@ -388,6 +407,7 @@ class NavigationManager @Inject constructor(
             val nextPt = step?.location?.let { it.lat to it.lon }
             val bin = WatchFaceBuilder.buildNavigationDial(
                 osmTile = tileBmp,
+                fastVectorMode = st.fastVectorMapEnabled,
                 center = st.currentLocation?.let { it.lat to it.lon },
                 routePoints = st.routePoints.map { it.lat to it.lon },
                 nextTurnPoint = nextPt,
@@ -401,6 +421,7 @@ class NavigationManager @Inject constructor(
             )
             val preview = WatchFaceBuilder.renderNavigationPreview(
                 osmTile = tileBmp,
+                fastVectorMode = st.fastVectorMapEnabled,
                 center = st.currentLocation?.let { it.lat to it.lon },
                 routePoints = st.routePoints.map { it.lat to it.lon },
                 nextTurnPoint = nextPt,
@@ -423,7 +444,7 @@ class NavigationManager @Inject constructor(
 
     private suspend fun renderMiniMapBitmap(): Bitmap {
         val st = _state.value
-        val tileBmp = fetchCenterOsmTile(st.currentLocation)
+        val tileBmp = if (st.fastVectorMapEnabled) null else fetchCenterOsmTile(st.currentLocation)
         val step = st.steps.getOrNull(st.currentStepIndex)
         val distLabel = if (st.distanceToNextTurnM >= 1000) {
             "%.1f km".format(st.distanceToNextTurnM / 1000.0)
@@ -432,6 +453,7 @@ class NavigationManager @Inject constructor(
         }
         return WatchFaceBuilder.renderNavigationPreview(
             osmTile = tileBmp,
+            fastVectorMode = st.fastVectorMapEnabled,
             center = st.currentLocation?.let { it.lat to it.lon },
             routePoints = st.routePoints.map { it.lat to it.lon },
             nextTurnPoint = step?.location?.let { it.lat to it.lon },

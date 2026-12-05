@@ -358,6 +358,14 @@ fun NavigateScreen(
                 Spacer(Modifier.height(6.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("1-Second Vector Map (Fast Sync)", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = navState.fastVectorMapEnabled, onCheckedChange = viewModel::setFastVectorMapEnabled)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Auto-Wake Before Turn (<300m, 0xC5)", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = navState.autoWakeNearTurn, onCheckedChange = viewModel::setAutoWakeNearTurn)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Turn-by-Turn Wrist Alerts (0xC5)", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = navState.turnAlertsEnabled, onCheckedChange = viewModel::setTurnAlertsEnabled)
                 }
