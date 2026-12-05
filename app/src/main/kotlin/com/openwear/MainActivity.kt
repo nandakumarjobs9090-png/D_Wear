@@ -78,7 +78,8 @@ fun OpenWearMainApp() {
     val showBottomBar = currentDestination?.route in bottomNavItems.map { it.screen.route }
 
     fun navigateTopLevel(screen: Screen) {
-        if (currentDestination?.route == screen.route) return
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute == screen.route) return
         if (screen == Screen.Today) {
             if (!navController.popBackStack(Screen.Today.route, inclusive = false)) {
                 navController.navigate(Screen.Today.route) {
@@ -89,10 +90,9 @@ fun OpenWearMainApp() {
         }
         navController.navigate(screen.route) {
             popUpTo(Screen.Today.route) {
-                saveState = true
+                inclusive = false
             }
             launchSingleTop = true
-            restoreState = true
         }
     }
 
