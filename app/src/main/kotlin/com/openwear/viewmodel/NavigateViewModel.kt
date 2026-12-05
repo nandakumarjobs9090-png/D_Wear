@@ -3,6 +3,7 @@ package com.openwear.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleManager
+import com.openwear.navigation.AppMapStyle
 import com.openwear.navigation.NavigationManager
 import com.openwear.navigation.NavigationState
 import com.openwear.navigation.PlaceSearchResult
@@ -63,6 +64,18 @@ class NavigateViewModel @Inject constructor(
 
     fun setTravelMode(mode: TravelMode) {
         navigationManager.setTravelMode(mode)
+    }
+
+    fun setMapStyle(style: AppMapStyle) {
+        navigationManager.setMapStyle(style)
+    }
+
+    fun setFollowMe(enabled: Boolean) {
+        navigationManager.setFollowMe(enabled)
+    }
+
+    fun navigateToPin(lat: Double, lon: Double) {
+        navigationManager.navigateToPin(lat, lon)
     }
 
     fun setTurnAlertsEnabled(enabled: Boolean) {

@@ -35,6 +35,14 @@ enum class TravelMode(val label: String, val osrmProfile: String) {
     BIKE("Cycle", "bike")
 }
 
+enum class AppMapStyle(val label: String) {
+    VOYAGER("Voyager"),
+    DARK("Dark"),
+    SATELLITE("Satellite"),
+    TERRAIN("Terrain"),
+    STANDARD("Standard")
+}
+
 data class GeoPointData(
     val lat: Double,
     val lon: Double
@@ -57,6 +65,8 @@ data class NavStep(
 data class NavigationState(
     val isNavigating: Boolean = false,
     val travelMode: TravelMode = TravelMode.DRIVE,
+    val mapStyle: AppMapStyle = AppMapStyle.VOYAGER,
+    val followMe: Boolean = true,
     val currentLocation: GeoPointData? = null,
     val currentBearingDeg: Float = 0f,
     val currentSpeedKmh: Float = 0f,
@@ -75,6 +85,7 @@ data class NavigationState(
     val gmapsBridgeEnabled: Boolean = true,
     val miniMapPreview: Bitmap? = null,
     val isProjectingMap: Boolean = false,
+    val recentPlaces: List<PlaceSearchResult> = emptyList(),
     val statusMessage: String? = null
 )
 
@@ -101,12 +112,51 @@ class NavigationManager @Inject constructor(
         onLocationChanged(loc)
     }
 
+    private val navPrefs = context.getSharedPreferences("openwear_nav_prefs", Context.MODE_PRIVATE)
+
     init {
+        _state.value = _state.value.copy(recentPlaces = loadRecentPlaces())
         scope.launch {
             settings.gmapsBridgeEnabled.collect { enabled ->
                 _state.value = _state.value.copy(gmapsBridgeEnabled = enabled)
             }
         }
+    }
+
+    fun setMapStyle(style: AppMapStyle) {
+        _state.value = _state.value.copy(mapStyle = style)
+    }
+
+    fun setFollowMe(enabled: Boolean) {
+        _state.value = _state.value.copy(followMe = enabled)
+    }
+
+    private fun loadRecentPlaces(): List<PlaceSearchResult> {
+        val raw = navPrefs.getString("recent_places", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                PlaceSearchResult(o.getString("name"), o.getDouble("lat"), o.getDouble("lon"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveRecentPlace(place: PlaceSearchResult) {
+        val current = loadRecentPlaces().filterNot {
+            abs(it.lat - place.lat) < 0.0005 && abs(it.lon - place.lon) < 0.0005
+        }
+        val updated = (listOf(place) + current).take(8)
+        val arr = JSONArray()
+        updated.forEach { p ->
+            arr.put(JSONObject().apply {
+                put("name", p.displayName)
+                put("lat", p.lat)
+                put("lon", p.lon)
+            })
+        }
+        navPrefs.edit().putString("recent_places", arr.toString()).apply()
+        _state.value = _state.value.copy(recentPlaces = updated)
     }
 
     fun setTravelMode(mode: TravelMode) {
@@ -179,7 +229,11 @@ class NavigationManager @Inject constructor(
         if (query.isBlank()) return@withContext emptyList()
         runCatching {
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-            val url = URL("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=6")
+            val cur = _state.value.currentLocation
+            val bias = if (cur != null) {
+                "&viewbox=${cur.lon - 0.15},${cur.lat + 0.15},${cur.lon + 0.15},${cur.lat - 0.15}"
+            } else ""
+            val url = URL("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=6$bias")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -199,7 +253,18 @@ class NavigationManager @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    fun navigateToPin(lat: Double, lon: Double) {
+        startNavigation(
+            PlaceSearchResult(
+                displayName = "Dropped Pin (${"%.4f".format(lat)}, ${"%.4f".format(lon)})",
+                lat = lat,
+                lon = lon
+            )
+        )
+    }
+
     fun startNavigation(dest: PlaceSearchResult) {
+        saveRecentPlace(dest)
         refreshCurrentLocation()
         val origin = _state.value.currentLocation
         if (origin == null) {
