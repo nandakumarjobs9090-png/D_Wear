@@ -1,90 +1,81 @@
 <div align="center">
 
-<img src="docs/d_wear_logo.png" alt="D Wear Logo" width="140" />
+<img src="docs/d_wear_logo.png" alt="D Wear Logo" width="128" />
 
 # D Wear
 
-**A modern, open-source Android companion app built to bring discontinued smartwatches back to life.**
+**Open-source Android companion app built to bring discontinued smartwatches back to life.**
 
-[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-00BFA5?style=for-the-badge&logo=android&logoColor=white)](https://github.com/nandakumarjobs9090-png/D_Wear)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![BLE](https://img.shields.io/badge/Bluetooth-BLE%20GATT-0082FC?style=for-the-badge&logo=bluetooth&logoColor=white)](https://github.com/nandakumarjobs9090-png/D_Wear)
-[![Latest Release](https://img.shields.io/github/v/release/nandakumarjobs9090-png/D_Wear?include_prereleases&label=Latest%20APK&color=00D4FF&style=for-the-badge)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/tag/latest-dev)
+<p>
+  <a href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk">
+    <img src="https://img.shields.io/badge/⬇%20Direct%20Download-APK%20(Android%208.0%2B)-007BFF?style=for-the-badge" alt="Direct Download APK" />
+  </a>
+  <a href="https://github.com/nandakumarjobs9090-png/D_Wear/releases/tag/latest-dev">
+    <img src="https://img.shields.io/github/v/release/nandakumarjobs9090-png/D_Wear?include_prereleases&label=Release&color=00BFA5&style=for-the-badge" alt="Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-555555?style=for-the-badge" alt="Apache 2.0 License" />
+  </a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" />
+  <img src="https://img.shields.io/badge/Bluetooth-BLE%20GATT-0082FC?style=flat-square&logo=bluetooth&logoColor=white" />
+  <img src="https://img.shields.io/badge/Architecture-MVVM%20%2B%20Hilt%20%2B%20Room-1F2937?style=flat-square" />
+  <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20%7C%20No%20Cloud-059669?style=flat-square" />
+</p>
 
 </div>
 
 ---
 
-## Why D Wear Exists
+## Direct Download & Quick Start
 
-When smartwatch brands discontinue their official companion apps or pull them from app stores, perfectly good hardware is left stranded without time sync, notifications, health tracking, or custom watch faces.
+> **[Download D Wear APK (Direct Link)](https://github.com/nandakumarjobs9090-png/D_Wear/releases/download/latest-dev/app-debug.apk)** — signed with a permanent certificate for seamless in-app updates.
 
-**D Wear** was built from the ground up via Bluetooth Low Energy (BLE) packet reverse engineering to rescue the **DIZO Watch R Talk Go** (`RH304V001797`) — giving a watch that no longer had any official support app a fast, private, ad-free, 100% local companion app with **no accounts, no cloud servers, and no tracking**.
-
----
-
-## Key Features
-
-### Health & Activity Sync
-- **Daily Activity:** Automatic sync of hourly step counts, total steps, calories burned, and distance traveled.
-- **Sleep Tracking:** Deep sleep, light sleep, awake intervals, and sleep session timelines.
-- **24-Hour Heart Rate & SpO2:** Continuous 24-hour heart rate history, daily min/max/avg summary, and blood oxygen (`SpO2`) tracking.
-- **Weather Push:** Syncs current conditions and multi-day weather forecasts directly to the watch.
-- **Auto Sync:** Synchronizes watch time, 12/24h format, metric/imperial units, user profile, and live battery level on connect.
-
-### Live Health & Workouts
-- **On-Demand Measurements:** Start/stop live **Heart Rate** and **SpO2** readings directly from the app with real-time watch telemetry.
-- **Watch Workouts:** Trigger and monitor live workout sessions from your phone with real-time duration, heart rate, steps, and calorie updates.
-- **Data Export:** Export your local health history anytime to **CSV** or **JSON** with one tap.
-
-### Watch Face Studio (`360×360`)
-A complete on-device watch face compiler that generates native RGB565 + row-RLE `.bin` dials with CRC32 verification and uploads them over BLE:
-- **Watch Face Store:** Curated digital designs with live watch data (Time, Date, Steps, Heart Rate, Battery %):
-  - *Metal 157 (Retro LCD)* — brushed gunmetal bezel, hex mesh, 7-segment cyan LCD digits, and fuel-gauge battery bar
-  - *Super Terminal* — OLED black monospace terminal HUD with live telemetry
-  - *Steampunk Brass* — layered bronze/gold gears, rivets, and LED meter window
-  - *Gani 13 Tactical* — pixel world-map tactical HUD with crisp data boxes
-  - *V2 Digital Amber* — warm radial military display with serif digits
-- **Animated Watch Faces:** *Static Power*, *Neon Pulse*, *Radar Sweep*, *Starfield*, and *Ocean Wave* — automatically frame-capped to fit safely under the watch's 1 MiB dial limit.
-- **Custom Photo & GIF Editor:** Turn any picture or animated GIF from your phone into a live watch face:
-  - Drag-to-pan & zoom (`1.0× – 3.0×`), `90°` rotation, background dim & vignette
-  - Color filters (*Original*, *B&W*, *Vivid*, *Warm*, *Cool*)
-  - Clock position (*Top*, *Center*, *Bottom*), digit styles (*Bold*, *Terminal*, *Classic*, *7-Seg LCD*), and individual widget toggles (*Date*, *Steps*, *HR*, *Battery*, *Ticks*)
-  - Adjustable GIF playback speed (`80–450 ms/frame`)
-
-### Smart Companion & Diagnostics
-- **App Notifications:** Real-time notification forwarding over BLE (`0xC5` UTF-16BE chunked) for calls, messages, WhatsApp, Instagram, Email, Telegram, and more.
-- **Find Watch & Find Phone:** Ring/vibrate your watch from the app, or trigger a phone ringtone + vibration from your watch.
-- **Reminders & Controls:** Configurable Alarms, Sedentary reminders, Drink Water reminders, and Do Not Disturb (DND) schedule.
-- **BLE Packet Logger:** Built-in real-time GATT traffic inspector with one-tap **CSV log export** for debugging and protocol research.
-- **In-App OTA Updater:** Check for new GitHub Actions builds and install updates directly inside **Settings**.
+1. Tap the **Direct Download APK** link above and install `app-debug.apk` on Android 8.0+.
+2. Grant **Bluetooth / Nearby Devices**, **Location** (required by Android BLE scan & weather), and **Notification Access**.
+3. Open **Device → Scan & Connect** and select your **DIZO Watch R Talk Go**.
+4. Future releases install directly from **Settings → Check for Updates** inside the app.
 
 ---
 
-## Architecture & Tech Stack
+## Why D Wear?
 
-| Layer | Technology |
+When smartwatch manufacturers discontinue their companion apps or pull them from app stores, working hardware loses time sync, notifications, health history, and watch face customization.
+
+**D Wear** was engineered via Bluetooth Low Energy (BLE) packet reverse engineering to give the **DIZO Watch R Talk Go** (`RH304V001797`) a complete, modern replacement — **100% offline-first, ad-free, and free of cloud accounts or tracking**.
+
+---
+
+## Feature Overview
+
+| Category | Capabilities |
 |---|---|
-| **UI** | Jetpack Compose + Material 3 + Navigation Compose |
-| **State & DI** | ViewModel + StateFlow + Hilt |
-| **Persistence** | Room Database (local-only storage) |
-| **BLE Stack** | Custom Android `BluetoothGatt` command queue (`000055ff` / `000056ff` UTE/GloryFit GATT channels) |
-| **Dial Engine** | On-device Kotlin `Canvas` + RGB565 packer + Row-RLE compressor + `CRC32` |
-| **CI / CD** | GitHub Actions (`assembleDebug` + cached signing + `latest-dev` release) |
-
-### Supported Device
-| Device | Firmware Tested | Screen | Status |
-|---|---|---|---|
-| **DIZO Watch R Talk Go** | `RH304V001797` | `360×360` AMOLED | Fully Supported |
+| **Health & Activity Sync** | Hourly & daily steps, distance, calories, sleep stages (deep / light / awake), 24-hour heart rate + daily min/max/avg, 24-hour SpO2, auto time/units/profile sync, and multi-day weather push |
+| **Live Telemetry & Workouts** | On-demand Heart Rate & SpO2 measurements, watch-triggered workout sessions with real-time telemetry, and one-tap **CSV / JSON** health data export |
+| **Watch Face Studio (`360×360`)** | On-device RGB565 + row-RLE `.bin` compiler with CRC32 verification, curated digital Store presets (*Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical*, *V2 Digital Amber*), 5 animated presets, and **Save PNG** preview export |
+| **Photo & GIF Face Editor** | Turn any photo or animated GIF into a watch face with drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, color filters, clock position, digit font styles, GIF speed, and live widget toggles |
+| **Smart Companion** | Real-time app notification forwarding (`0xC5` UTF-16BE), Find Watch, Find Phone (ringtone + vibration), Alarms, Sedentary & Drink Water reminders, and Do Not Disturb (DND) |
+| **Diagnostics & OTA** | Real-time BLE GATT packet logger with CSV export and built-in GitHub Releases OTA updater |
 
 ---
 
-## Download & Installation
+## Technical Architecture
 
-1. Go to the [**Latest Release (`latest-dev`)**](https://github.com/nandakumarjobs9090-png/D_Wear/releases/tag/latest-dev) page.
-2. Download `app-debug.apk` and install it on your Android phone (Android 8.0+).
-3. Grant **Bluetooth / Nearby Devices**, **Location** (for BLE scan & weather), and **Notification Access** when prompted.
-4. Connect to your **DIZO Watch R Talk Go** from the **Device** tab — future updates can be installed directly from **Settings → Check for Updates**.
+| Layer | Implementation |
+|---|---|
+| **UI** | Jetpack Compose, Material 3, Navigation Compose |
+| **State & DI** | ViewModel, Kotlin `StateFlow`, Dagger Hilt |
+| **Local Storage** | Room Database (all health & sleep records stay on-device) |
+| **BLE Protocol** | Serialized `BluetoothGatt` command queue over UTE/GloryFit GATT services (`000055ff` / `000056ff`) |
+| **Watch Face Engine** | On-device `Canvas` renderer → RGB565 → Row-RLE compressor → `0x26`/`0x27` 4 KiB block-acked BLE transfer |
+| **CI / CD** | GitHub Actions automated signed builds published to `latest-dev` |
+
+### Supported Hardware
+| Device | Verified Firmware | Display | Status |
+|---|---|---|---|
+| **DIZO Watch R Talk Go** | `RH304V001797` | `360×360` AMOLED (`1 MiB` dial limit) | Fully Supported |
 
 ---
 
@@ -96,5 +87,10 @@ cd D_Wear
 ./gradlew assembleDebug
 ```
 
-The compiled APK will be output to:
-`app/build/outputs/apk/debug/app-debug.apk`
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+---
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution details.
