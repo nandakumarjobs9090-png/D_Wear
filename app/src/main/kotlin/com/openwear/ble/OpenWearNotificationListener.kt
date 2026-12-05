@@ -31,6 +31,9 @@ class OpenWearNotificationListener : NotificationListenerService() {
         val bleManager = ep.bleManager()
 
         if (!settings.watchNotifications.value) return
+        if (settings.notifyFilterEnabled.value &&
+            !settings.allowedNotifyPackages.value.contains(sbn.packageName)
+        ) return
         if (bleManager.connectionState.value !is BleConnectionState.Connected) return
 
         val extras = sbn.notification.extras ?: return

@@ -2,17 +2,27 @@ package com.openwear.viewmodel
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.le.ScanResult
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleConnectionState
 import com.openwear.ble.BleManager
 import com.openwear.ble.BleScanner
 import com.openwear.data.repository.HealthRepository
+import com.openwear.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class NotifyAppInfo(
+    val packageName: String,
+    val label: String
+)
 
 data class DeviceUiState(
     val connectionState: BleConnectionState = BleConnectionState.Disconnected,
@@ -20,14 +30,27 @@ data class DeviceUiState(
     val isScanning: Boolean = false,
     val connectedDeviceName: String? = null,
     val connectedDeviceAddress: String? = null,
-    val batteryLevel: Int? = null
+    val batteryLevel: Int? = null,
+    val lastDeviceMac: String? = null,
+    val autoReconnect: Boolean = true,
+    val dndEnabled: Boolean = false,
+    val alarmEnabled: Boolean = false,
+    val alarmHour: Int = 7,
+    val alarmMinute: Int = 0,
+    val sedentaryEnabled: Boolean = false,
+    val drinkWaterEnabled: Boolean = false,
+    val notifyFilterEnabled: Boolean = false,
+    val allowedNotifyPackages: Set<String> = emptySet(),
+    val installedNotifyApps: List<NotifyAppInfo> = emptyList()
 )
 
 @HiltViewModel
 class DeviceViewModel @Inject constructor(
     private val bleManager: BleManager,
     private val bleScanner: BleScanner,
-    private val repository: HealthRepository
+    private val repository: HealthRepository,
+    private val settings: SettingsRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DeviceUiState())
@@ -58,6 +81,54 @@ class DeviceViewModel @Inject constructor(
             bleManager.battery.collect { bat ->
                 _uiState.value = _uiState.value.copy(batteryLevel = bat)
             }
+        }
+        viewModelScope.launch {
+            settings.lastDeviceMac.collect { mac ->
+                _uiState.value = _uiState.value.copy(lastDeviceMac = mac)
+            }
+        }
+        viewModelScope.launch {
+            settings.autoReconnect.collect { ar ->
+                _uiState.value = _uiState.value.copy(autoReconnect = ar)
+            }
+        }
+        viewModelScope.launch {
+            settings.dndEnabled.collect { v -> _uiState.value = _uiState.value.copy(dndEnabled = v) }
+        }
+        viewModelScope.launch {
+            settings.alarmEnabled.collect { v -> _uiState.value = _uiState.value.copy(alarmEnabled = v) }
+        }
+        viewModelScope.launch {
+            settings.alarmHour.collect { v -> _uiState.value = _uiState.value.copy(alarmHour = v) }
+        }
+        viewModelScope.launch {
+            settings.alarmMinute.collect { v -> _uiState.value = _uiState.value.copy(alarmMinute = v) }
+        }
+        viewModelScope.launch {
+            settings.sedentaryEnabled.collect { v -> _uiState.value = _uiState.value.copy(sedentaryEnabled = v) }
+        }
+        viewModelScope.launch {
+            settings.drinkWaterEnabled.collect { v -> _uiState.value = _uiState.value.copy(drinkWaterEnabled = v) }
+        }
+        viewModelScope.launch {
+            settings.notifyFilterEnabled.collect { v -> _uiState.value = _uiState.value.copy(notifyFilterEnabled = v) }
+        }
+        viewModelScope.launch {
+            settings.allowedNotifyPackages.collect { v -> _uiState.value = _uiState.value.copy(allowedNotifyPackages = v) }
+        }
+        loadInstalledApps()
+    }
+
+    private fun loadInstalledApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val apps = runCatching {
+                pm.getInstalledApplications(0)
+                    .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || it.packageName.contains("whatsapp") || it.packageName.contains("gm") || it.packageName.contains("messaging") }
+                    .map { NotifyAppInfo(it.packageName, pm.getApplicationLabel(it).toString()) }
+                    .sortedBy { it.label.lowercase() }
+            }.getOrDefault(emptyList())
+            _uiState.value = _uiState.value.copy(installedNotifyApps = apps)
         }
     }
 
@@ -124,6 +195,42 @@ class DeviceViewModel @Inject constructor(
     }
 
     fun sendTestNotification() {
-        bleManager.sendWatchNotification("OpenWear: Notifications connected!", 4)
+        bleManager.sendWatchNotification("D Wear: Notifications connected!", 4)
+    }
+
+    fun reconnectLastDevice() {
+        bleManager.reconnectLastDevice()
+    }
+
+    fun setAutoReconnect(enabled: Boolean) {
+        settings.setAutoReconnect(enabled)
+    }
+
+    fun toggleDnd(enabled: Boolean) {
+        settings.setDndEnabled(enabled)
+        bleManager.applyWatchSettings()
+    }
+
+    fun toggleAlarm(enabled: Boolean) {
+        settings.setAlarmEnabled(enabled)
+        bleManager.applyWatchSettings()
+    }
+
+    fun toggleSedentary(enabled: Boolean) {
+        settings.setSedentaryEnabled(enabled)
+        bleManager.applyWatchSettings()
+    }
+
+    fun toggleDrinkWater(enabled: Boolean) {
+        settings.setDrinkWaterEnabled(enabled)
+        bleManager.applyWatchSettings()
+    }
+
+    fun setNotifyFilterEnabled(enabled: Boolean) {
+        settings.setNotifyFilterEnabled(enabled)
+    }
+
+    fun toggleAllowedNotifyPackage(pkg: String) {
+        settings.toggleAllowedNotifyPackage(pkg)
     }
 }

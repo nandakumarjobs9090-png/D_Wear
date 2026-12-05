@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
@@ -84,6 +85,8 @@ fun WatchFaceScreen(
     }
     var photoTab by remember { mutableStateOf(PhotoEditorTab.CROP_FILTER) }
     var presetDropdownExpanded by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<SavedWatchFace?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -134,7 +137,7 @@ fun WatchFaceScreen(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                "360×360",
+                uiState.estimatedBinKb?.let { "$it / 1024 KB" } ?: "360×360",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 12.dp)
@@ -211,7 +214,12 @@ fun WatchFaceScreen(
                                 }
                             }
                         },
-                        onDeleteFace = { viewModel.deleteSavedFace(it.id) }
+                        onDeleteFace = { viewModel.deleteSavedFace(it.id) },
+                        onPinFace = { viewModel.togglePinSavedFace(it.id) },
+                        onRenameRequest = { face ->
+                            renameTarget = face
+                            renameDraft = face.name
+                        }
                     )
                 }
             }
@@ -426,6 +434,33 @@ fun WatchFaceScreen(
                                         )
                                     }
                                 }
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Clock Color", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        accentOptions.forEach { c ->
+                                            val sel = cfg.clockColor == c
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(c))
+                                                    .border(if (sel) 2.5.dp else 1.dp, if (sel) TealPrimary else Color.Gray, CircleShape)
+                                                    .clickable { viewModel.updatePhotoConfig { it.copy(clockColor = c) } }
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                FilterChip(
+                                    selected = cfg.use12Hour,
+                                    onClick = { viewModel.updatePhotoConfig { it.copy(use12Hour = !it.use12Hour) } },
+                                    label = { Text(if (cfg.use12Hour) "12-Hour Preview" else "24-Hour Preview") }
+                                )
                             }
 
                             PhotoEditorTab.WIDGETS -> {
@@ -554,6 +589,30 @@ fun WatchFaceScreen(
             }
         }
     }
+
+    renameTarget?.let { face ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename Watch Face") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    label = { Text("Name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.renameSavedFace(face.id, renameDraft)
+                    renameTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -562,7 +621,9 @@ private fun RecentFacesSection(
     faces: List<SavedWatchFace>,
     onUploadFace: (SavedWatchFace) -> Unit,
     onEditFace: (SavedWatchFace) -> Unit,
-    onDeleteFace: (SavedWatchFace) -> Unit
+    onDeleteFace: (SavedWatchFace) -> Unit,
+    onPinFace: (SavedWatchFace) -> Unit,
+    onRenameRequest: (SavedWatchFace) -> Unit
 ) {
     StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(
@@ -596,7 +657,11 @@ private fun RecentFacesSection(
                                 .size(58.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black)
-                                .border(2.dp, TealPrimary.copy(alpha = 0.5f), CircleShape),
+                                .border(
+                                    width = if (face.isPinned) 2.5.dp else 2.dp,
+                                    color = if (face.isPinned) OrangePrimary else TealPrimary.copy(alpha = 0.5f),
+                                    shape = CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             face.previewBitmap?.let { bmp ->
@@ -606,6 +671,23 @@ private fun RecentFacesSection(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                            }
+                            if (face.isPinned) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(OrangePrimary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(4.dp))
@@ -620,6 +702,22 @@ private fun RecentFacesSection(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(if (face.isPinned) "Unpin" else "Pin to Front") },
+                            leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onPinFace(face)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Rename") },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onRenameRequest(face)
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Edit") },
                             leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },

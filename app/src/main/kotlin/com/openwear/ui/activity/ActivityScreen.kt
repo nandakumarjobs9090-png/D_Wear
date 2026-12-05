@@ -1,6 +1,9 @@
 package com.openwear.ui.activity
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +30,7 @@ fun ActivityScreen(
     viewModel: ActivityViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var selectedSportFilter by remember { mutableStateOf("All") }
 
     LazyColumn(
         modifier = Modifier
@@ -81,25 +85,44 @@ fun ActivityScreen(
             WorkoutControlCard(
                 isActive = uiState.isWorkoutActive,
                 realtime = uiState.workoutRealtime,
+                favorites = uiState.favoriteWorkouts,
                 onStart = viewModel::startWorkout,
-                onStop = viewModel::stopWorkout
+                onStop = viewModel::stopWorkout,
+                onToggleFavorite = viewModel::toggleFavoriteWorkout
             )
         }
 
         if (uiState.recentWorkouts.isNotEmpty()) {
+            val sportFilters = listOf("All") + uiState.recentWorkouts.map { it.type }.distinct()
+            val filteredWorkouts = if (selectedSportFilter == "All") {
+                uiState.recentWorkouts
+            } else {
+                uiState.recentWorkouts.filter { it.type == selectedSportFilter }
+            }
             item {
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    SectionHeader(title = "Recent Workouts")
+                    SectionHeader(title = "Recent Workouts (${filteredWorkouts.size})")
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(sportFilters.size) { idx ->
+                            val filter = sportFilters[idx]
+                            FilterChip(
+                                selected = selectedSportFilter == filter,
+                                onClick = { selectedSportFilter = filter },
+                                label = { Text(filter, maxLines = 1) }
+                            )
+                        }
+                    }
                 }
             }
-            items(uiState.recentWorkouts) { workout ->
+            items(filteredWorkouts) { workout ->
                 StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(workout.type, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             val durMin = ((workout.endTimestamp - workout.startTimestamp) / 60_000L).coerceAtLeast(1)
                             Text(
@@ -107,9 +130,22 @@ fun ActivityScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val totalZoneSec = workout.zoneLightSec + workout.zoneModerateSec + workout.zoneVigorousSec + workout.zonePeakSec
+                            if (totalZoneSec > 0) {
+                                Text(
+                                    "Zones: L ${workout.zoneLightSec / 60}m · M ${workout.zoneModerateSec / 60}m · V ${workout.zoneVigorousSec / 60}m · P ${workout.zonePeakSec / 60}m",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TealPrimary
+                                )
+                            }
                         }
-                        if (workout.avgHeartRate > 0) {
-                            Text("${workout.avgHeartRate} bpm", style = MaterialTheme.typography.labelMedium, color = CoralPrimary)
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (workout.avgHeartRate > 0) {
+                                Text("${workout.avgHeartRate} avg", style = MaterialTheme.typography.labelMedium, color = CoralPrimary)
+                            }
+                            if (workout.maxHeartRate > 0) {
+                                Text("${workout.maxHeartRate} max", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -286,16 +322,28 @@ private fun MetricsGrid(calories: Int, distanceKm: Float, activeMinutes: Int) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WorkoutControlCard(
     isActive: Boolean,
     realtime: com.openwear.ble.WorkoutRealtimeSync?,
+    favorites: Set<String>,
     onStart: (Int) -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onToggleFavorite: (String) -> Unit
 ) {
     StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        SectionHeader(title = "Watch Workouts")
-        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionHeader(title = "Watch Workouts")
+            if (!isActive) {
+                Text("Hold to pin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         if (isActive) {
             Text(
                 "Active: ${realtime?.sportName ?: "Workout"}",
@@ -336,6 +384,27 @@ private fun WorkoutControlCard(
                 0x25 to "Skiing",
                 0x19 to "Strength"
             )
+            val favItems = workouts.filter { favorites.contains(it.second) }.distinctBy { it.second }
+            if (favItems.isNotEmpty()) {
+                Text("Quick Start Favorites", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = TealPrimary)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(favItems.size) { idx ->
+                        val (sportId, label) = favItems[idx]
+                        Button(
+                            onClick = { onStart(sportId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Star, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 workouts.chunked(3).forEach { rowItems ->
                     Row(
@@ -343,13 +412,33 @@ private fun WorkoutControlCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowItems.forEach { (sportId, label) ->
-                            OutlinedButton(
-                                onClick = { onStart(sportId) },
-                                modifier = Modifier.weight(1f),
+                            val isFav = favorites.contains(label)
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .combinedClickable(
+                                        onClick = { onStart(sportId) },
+                                        onLongClick = { onToggleFavorite(label) }
+                                    ),
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isFav) TealPrimary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                color = if (isFav) TealPrimary.copy(alpha = 0.08f) else Color.Transparent
                             ) {
-                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (isFav) "★ $label" else label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isFav) TealPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }

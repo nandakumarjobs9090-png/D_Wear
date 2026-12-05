@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -115,6 +116,19 @@ class BleManager @Inject constructor(
     private val _dialUploadFailed = MutableStateFlow(false)
     val dialUploadFailed: StateFlow<Boolean> = _dialUploadFailed.asStateFlow()
 
+    private val _sleepPacketLogs = MutableStateFlow<List<String>>(emptyList())
+    val sleepPacketLogs: StateFlow<List<String>> = _sleepPacketLogs.asStateFlow()
+
+    @Volatile private var userInitiatedDisconnect = false
+    private val bleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
+
+    private fun logSleepPacket(tag: String, data: ByteArray) {
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val hex = data.joinToString(" ") { "%02X".format(it) }
+        val entry = "[$ts] $tag (${data.size}B): $hex"
+        _sleepPacketLogs.value = (_sleepPacketLogs.value + entry).takeLast(40)
+    }
+
     // Per-date hourly steps map so 0xB1/0xB2 hourly records aggregate into daily totals.
     private val hourlyStepsByDate = mutableMapOf<String, MutableMap<Int, Int>>()
     @Volatile private var pendingSleepDate: String? = null
@@ -152,9 +166,11 @@ class BleManager @Inject constructor(
                 BluetoothProfile.STATE_CONNECTED -> {
                     Log.d(TAG, "GATT connected. Discovering services...")
                     diagnostic("GATT CONNECTED; starting service discovery")
+                    settings.setLastDeviceMac(gatt.device.address)
                     _connectionState.value = BleConnectionState.Connected(
                         gatt.device, gatt.device.name ?: "Unknown"
                     )
+                    com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = true)
                     gatt.discoverServices()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -162,7 +178,16 @@ class BleManager @Inject constructor(
                     Log.d(TAG, "GATT disconnected (status=$status)")
                     clearGattQueue()
                     _connectionState.value = BleConnectionState.Disconnected
+                    com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = false)
                     bluetoothGatt = null
+                    if (!userInitiatedDisconnect && settings.autoReconnect.value) {
+                        bleScope.launch {
+                            kotlinx.coroutines.delay(3000)
+                            if (_connectionState.value is BleConnectionState.Disconnected) {
+                                reconnectLastDevice()
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -270,6 +295,7 @@ class BleManager @Inject constructor(
     private var notificationIndex = 0
 
     fun connect(device: BluetoothDevice) {
+        userInitiatedDisconnect = false
         Log.d(TAG, "Connecting to ${device.name} (${device.address})")
         resetDailyData() // Clear stale data before new connection
         _connectionState.value = BleConnectionState.Connecting(device)
@@ -292,7 +318,21 @@ class BleManager @Inject constructor(
         Log.d(TAG, "Live data cache cleared — awaiting fresh BLE packets")
     }
 
+    fun reconnectLastDevice() {
+        val mac = settings.lastDeviceMac.value ?: return
+        try {
+            val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
+            if (!adapter.isEnabled) return
+            val device = adapter.getRemoteDevice(mac)
+            diagnostic("AUTO-RECONNECTING to $mac")
+            connect(device)
+        } catch (e: Exception) {
+            Log.e(TAG, "Auto-reconnect failed", e)
+        }
+    }
+
     fun disconnect() {
+        userInitiatedDisconnect = true
         Log.d(TAG, "Disconnecting")
         clearGattQueue()
         bluetoothGatt?.disconnect()
@@ -614,6 +654,7 @@ class BleManager @Inject constructor(
                             _steps.value = dailyTotal
                             _calories.value = settings.computeCalories(dailyTotal)
                             _distanceMeters.value = settings.computeDistanceMeters(dailyTotal)
+                            com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, steps = dailyTotal)
                         }
                         _dailyStepsFlow.tryEmit(
                             DailyStepsSync(date = dateStr, totalSteps = dailyTotal, isFullHistory = (op == 0xB2))
@@ -623,6 +664,7 @@ class BleManager @Inject constructor(
                 }
             }
             0x31 -> {
+                logSleepPacket("CMD_31", data)
                 // Sleep session header: 31 01 yyyy(BE) MM dd count
                 if (data.size >= 7 && (data[1].toInt() and 0xFF) == 0x01) {
                     val year = ((data[2].toInt() and 0xFF) shl 8) or (data[3].toInt() and 0xFF)
@@ -641,6 +683,7 @@ class BleManager @Inject constructor(
                     val pct = data[1].toInt() and 0xFF
                     if (pct in 0..100) {
                         _battery.value = pct
+                        com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, battery = pct)
                         Log.d(TAG, "Talk Go battery: $pct%")
                     }
                 }
@@ -770,6 +813,9 @@ class BleManager @Inject constructor(
      */
     private fun decodeTalkGoData(data: ByteArray) {
         val op = data[0].toInt() and 0xFF
+        if (op == 0x32) {
+            logSleepPacket("DATA_32", data)
+        }
         if (op == 0x32 && data.size >= 7 && (data.size - 1) % 6 == 0) {
             val sessionDateStr = pendingSleepDate ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val parts = sessionDateStr.split("-")

@@ -68,9 +68,80 @@ fun SleepScreen(
             }
         }
 
+        // Sleep Packet Debugger & Manual Sync
+        item {
+            SleepPacketDebuggerCard(
+                logs = uiState.sleepPacketLogs,
+                onSyncNow = { viewModel.syncSleepNow() }
+            )
+        }
+
         // Sleep tips
         item {
             SleepTipsCard()
+        }
+    }
+}
+
+@Composable
+private fun SleepPacketDebuggerCard(
+    logs: List<String>,
+    onSyncNow: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    StatCard(modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.BugReport, null, tint = PurplePrimary, modifier = Modifier.size(20.dp))
+                Text("Sleep Sync Diagnostics", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide" else "Inspect (${logs.size})")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (logs.isEmpty()) "No sleep packets received from watch yet." else "${logs.size} raw sleep packet(s) captured.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = onSyncNow,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text("Sync Now", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (expanded && logs.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                logs.takeLast(10).reversed().forEach { line ->
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
     }
 }

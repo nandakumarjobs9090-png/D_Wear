@@ -11,9 +11,11 @@ import com.openwear.data.model.*
         SleepEntity::class,
         SpO2Entity::class,
         WorkoutEntity::class,
-        DeviceEntity::class
+        DeviceEntity::class,
+        BreathSessionEntity::class,
+        StressRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

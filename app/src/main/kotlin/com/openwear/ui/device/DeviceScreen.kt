@@ -92,6 +92,10 @@ fun DeviceScreen(
                 battery = uiState.batteryLevel,
                 isScanning = uiState.isScanning,
                 hasPermission = blePermissions.allPermissionsGranted,
+                lastDeviceMac = uiState.lastDeviceMac,
+                autoReconnect = uiState.autoReconnect,
+                onAutoReconnectChange = viewModel::setAutoReconnect,
+                onReconnectLast = viewModel::reconnectLastDevice,
                 onScanStart = {
                     if (blePermissions.allPermissionsGranted) {
                         if (bluetoothAdapter?.isEnabled == true) {
@@ -139,11 +143,36 @@ fun DeviceScreen(
                     onTestAlert = { viewModel.sendTestNotification() }
                 )
             }
+            item {
+                WatchQuickTogglesCard(
+                    dndEnabled = uiState.dndEnabled,
+                    alarmEnabled = uiState.alarmEnabled,
+                    alarmTime = "%02d:%02d".format(uiState.alarmHour, uiState.alarmMinute),
+                    sedentaryEnabled = uiState.sedentaryEnabled,
+                    drinkWaterEnabled = uiState.drinkWaterEnabled,
+                    onToggleDnd = viewModel::toggleDnd,
+                    onToggleAlarm = viewModel::toggleAlarm,
+                    onToggleSedentary = viewModel::toggleSedentary,
+                    onToggleDrinkWater = viewModel::toggleDrinkWater
+                )
+            }
         }
 
         // Watch Faces Studio
         item {
             WatchFacesCard(onOpenWatchFaces = onNavigateToWatchFaces)
+        }
+
+        // Per-App Notification Filter
+        item {
+            NotificationFilterCard(
+                filterEnabled = uiState.notifyFilterEnabled,
+                selectedCount = uiState.allowedNotifyPackages.size,
+                installedApps = uiState.installedNotifyApps,
+                selectedPackages = uiState.allowedNotifyPackages,
+                onFilterToggle = viewModel::setNotifyFilterEnabled,
+                onTogglePackage = viewModel::toggleAllowedNotifyPackage
+            )
         }
 
         // Connection Help (hidden once watch is connected)
@@ -174,6 +203,10 @@ private fun WatchConnectionCard(
     battery: Int?,
     isScanning: Boolean,
     hasPermission: Boolean,
+    lastDeviceMac: String?,
+    autoReconnect: Boolean,
+    onAutoReconnectChange: (Boolean) -> Unit,
+    onReconnectLast: () -> Unit,
     onScanStart: () -> Unit,
     onScanStop: () -> Unit,
     onDisconnect: () -> Unit
@@ -270,30 +303,176 @@ private fun WatchConnectionCard(
             }
 
             if (!isConnected) {
-                Button(
-                    onClick = { if (isScanning) onScanStop() else onScanStart() },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isScanning) CoralPrimary else TealPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        if (isScanning) Icons.Default.Stop else Icons.Default.Search,
-                        null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        when {
-                            isScanning -> "Stop Scan"
-                            !hasPermission -> "Grant Bluetooth & Start Scan"
-                            else -> "Start Scan"
+                    Button(
+                        onClick = { if (isScanning) onScanStop() else onScanStart() },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isScanning) CoralPrimary else TealPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            if (isScanning) Icons.Default.Stop else Icons.Default.Search,
+                            null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                isScanning -> "Stop Scan"
+                                !hasPermission -> "Grant & Scan"
+                                else -> "Start Scan"
+                            }
+                        )
+                    }
+                    if (!isScanning && !lastDeviceMac.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = onReconnectLast,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Reconnect")
                         }
-                    )
+                    }
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Auto-Reconnect in Background",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Switch(
+                    checked = autoReconnect,
+                    onCheckedChange = onAutoReconnectChange
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun WatchQuickTogglesCard(
+    dndEnabled: Boolean,
+    alarmEnabled: Boolean,
+    alarmTime: String,
+    sedentaryEnabled: Boolean,
+    drinkWaterEnabled: Boolean,
+    onToggleDnd: (Boolean) -> Unit,
+    onToggleAlarm: (Boolean) -> Unit,
+    onToggleSedentary: (Boolean) -> Unit,
+    onToggleDrinkWater: (Boolean) -> Unit
+) {
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        SectionHeader(title = "Watch Reminders & DND")
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Do Not Disturb (DND)", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = dndEnabled, onCheckedChange = onToggleDnd)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Wake Alarm ($alarmTime)", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = alarmEnabled, onCheckedChange = onToggleAlarm)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Drink Water Reminder", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = drinkWaterEnabled, onCheckedChange = onToggleDrinkWater)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Sedentary Alert", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = sedentaryEnabled, onCheckedChange = onToggleSedentary)
+        }
+    }
+}
+
+@Composable
+private fun NotificationFilterCard(
+    filterEnabled: Boolean,
+    selectedCount: Int,
+    installedApps: List<com.openwear.viewmodel.NotifyAppInfo>,
+    selectedPackages: Set<String>,
+    onFilterToggle: (Boolean) -> Unit,
+    onTogglePackage: (String) -> Unit
+) {
+    var showAppPicker by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("App Notification Filter", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    if (filterEnabled) "$selectedCount app(s) allowed" else "Forwarding all apps",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = filterEnabled, onCheckedChange = onFilterToggle)
+        }
+        if (filterEnabled) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { showAppPicker = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Choose Apps ($selectedCount selected)")
+            }
+        }
+    }
+
+    if (showAppPicker) {
+        val filtered = installedApps.filter {
+            search.isBlank() || it.label.contains(search, ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { showAppPicker = false },
+            title = { Text("Select Notification Apps") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 360.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("Search apps...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                        items(filtered.size) { idx ->
+                            val app = filtered[idx]
+                            val checked = selectedPackages.contains(app.packageName)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onTogglePackage(app.packageName) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = { onTogglePackage(app.packageName) })
+                                Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppPicker = false }) { Text("Done") }
+            }
+        )
     }
 }
 

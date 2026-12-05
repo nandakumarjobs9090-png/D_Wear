@@ -20,6 +20,7 @@ import com.openwear.ble.ClockPosition
 import com.openwear.ble.DigitFontStyle
 import com.openwear.ble.PhotoEditorConfig
 import com.openwear.ble.PhotoFilterMode
+import com.openwear.ble.PreviewTelemetry
 import com.openwear.ble.WatchFaceBuilder
 import com.openwear.ble.WatchFaceLayout
 import com.openwear.ble.WatchFaceStyle
@@ -43,6 +44,7 @@ data class SavedWatchFace(
     val gifDelayMs: Int,
     val photoConfig: PhotoEditorConfig,
     val isPhotoOrGif: Boolean,
+    val isPinned: Boolean = false,
     val timestamp: Long,
     val previewBitmap: Bitmap?
 )
@@ -57,6 +59,7 @@ data class WatchFaceUiState(
     val previewFrames: List<Bitmap> = emptyList(),
     val isBuilding: Boolean = false,
     val saveStatus: String? = null,
+    val estimatedBinKb: Int? = null,
     val savedFaces: List<SavedWatchFace> = emptyList()
 )
 
@@ -138,6 +141,11 @@ class WatchFaceViewModel @Inject constructor(
                 st.selectedStyle.isAnimated -> WatchFaceBuilder.generateAnimatedPresetFrames(st.selectedStyle, st.accentColor, frameCount = 8)
                 else -> listOf(WatchFaceBuilder.renderPresetFrame(st.selectedStyle, 0, st.accentColor, totalFrames = 1))
             }
+            val telemetry = PreviewTelemetry(
+                steps = bleManager.steps.value ?: 2963,
+                heartRate = bleManager.heartRate.value ?: 76,
+                battery = bleManager.battery.value ?: 85
+            )
             val composited = if (rawFrames.isEmpty()) {
                 emptyList()
             } else {
@@ -147,7 +155,8 @@ class WatchFaceViewModel @Inject constructor(
                         bgFrame = frame,
                         layout = st.selectedLayout,
                         accentColor = st.accentColor,
-                        photoConfig = if (st.selectedStyle == WatchFaceStyle.PHOTO) st.photoConfig else null
+                        photoConfig = if (st.selectedStyle == WatchFaceStyle.PHOTO) st.photoConfig else null,
+                        telemetry = telemetry
                     )
                 }
             }
@@ -193,7 +202,10 @@ class WatchFaceViewModel @Inject constructor(
                     WatchFaceBuilder.buildPhotoDial(frame, accentColor = st.accentColor, layout = st.selectedLayout, style = st.selectedStyle)
                 }
             }
-            _uiState.value = _uiState.value.copy(isBuilding = false)
+            _uiState.value = _uiState.value.copy(
+                isBuilding = false,
+                estimatedBinKb = bin.size / 1024
+            )
             saveUploadedFaceToHistory(st, bin)
             bleManager.uploadWatchFace(bin)
         }
@@ -244,6 +256,32 @@ class WatchFaceViewModel @Inject constructor(
         }
     }
 
+    fun renameSavedFace(id: String, newName: String) {
+        val clean = newName.trim().take(24)
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val metaFile = File(File(watchfacesDir, id), "meta.json")
+            if (metaFile.exists()) {
+                val json = JSONObject(metaFile.readText())
+                json.put("name", clean)
+                metaFile.writeText(json.toString())
+                loadSavedFacesSync()
+            }
+        }
+    }
+
+    fun togglePinSavedFace(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val metaFile = File(File(watchfacesDir, id), "meta.json")
+            if (metaFile.exists()) {
+                val json = JSONObject(metaFile.readText())
+                json.put("isPinned", !json.optBoolean("isPinned", false))
+                metaFile.writeText(json.toString())
+                loadSavedFacesSync()
+            }
+        }
+    }
+
     private fun loadSavedFaces() {
         viewModelScope.launch(Dispatchers.IO) {
             loadSavedFacesSync()
@@ -275,7 +313,9 @@ class WatchFaceViewModel @Inject constructor(
                     showSteps = json.optBoolean("showSteps", true),
                     showHeart = json.optBoolean("showHeart", false),
                     showBattery = json.optBoolean("showBattery", true),
-                    showTicks = json.optBoolean("showTicks", false)
+                    showTicks = json.optBoolean("showTicks", false),
+                    clockColor = json.optInt("clockColor", AndroidColor.WHITE),
+                    use12Hour = json.optBoolean("use12Hour", false)
                 )
                 val previewFile = File(dir, "preview.png")
                 val preview = if (previewFile.exists()) BitmapFactory.decodeFile(previewFile.absolutePath) else null
@@ -288,11 +328,12 @@ class WatchFaceViewModel @Inject constructor(
                     gifDelayMs = json.optInt("gifDelayMs", 150),
                     photoConfig = pc,
                     isPhotoOrGif = json.optBoolean("isPhotoOrGif", false),
+                    isPinned = json.optBoolean("isPinned", false),
                     timestamp = json.optLong("timestamp", dir.lastModified()),
                     previewBitmap = preview
                 )
             }.getOrNull()
-        }?.sortedByDescending { it.timestamp } ?: emptyList()
+        }?.sortedWith(compareByDescending<SavedWatchFace> { it.isPinned }.thenByDescending { it.timestamp }) ?: emptyList()
 
         _uiState.value = _uiState.value.copy(savedFaces = list)
     }
@@ -347,6 +388,9 @@ class WatchFaceViewModel @Inject constructor(
                 put("showHeart", pc.showHeart)
                 put("showBattery", pc.showBattery)
                 put("showTicks", pc.showTicks)
+                put("clockColor", pc.clockColor)
+                put("use12Hour", pc.use12Hour)
+                put("isPinned", false)
             }
             File(dir, "meta.json").writeText(meta.toString())
 

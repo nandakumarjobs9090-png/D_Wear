@@ -81,7 +81,15 @@ data class PhotoEditorConfig(
     val showSteps: Boolean = true,
     val showHeart: Boolean = false,
     val showBattery: Boolean = true,
-    val showTicks: Boolean = false
+    val showTicks: Boolean = false,
+    val clockColor: Int = Color.WHITE,
+    val use12Hour: Boolean = false
+)
+
+data class PreviewTelemetry(
+    val steps: Int = 2963,
+    val heartRate: Int = 76,
+    val battery: Int = 85
 )
 
 /**
@@ -293,7 +301,7 @@ object WatchFaceBuilder {
         val safeFrames = frames.take(10).ifEmpty { listOf(renderPresetFrame(WatchFaceStyle.NEON_PULSE, 0, accentColor)) }
         val overlays = buildOverlayElements(layout, accentColor, style, photoConfig)
         val overheadBytes = 320 + overlays.sumOf { it.data.size }
-        val maxTotalBytes = 980_000 // Watch 26 01 reports 0x00100000 (1,048,576 B) max dial size
+        val maxTotalBytes = 900_000 // Safe margin under watch 1,048,576 B (0x00100000) dial limit
 
         val blob = ByteArrayOutputStream()
         var firstRle = ByteArray(0)
@@ -677,7 +685,8 @@ object WatchFaceBuilder {
         bgFrame: Bitmap?,
         layout: WatchFaceLayout,
         accentColor: Int,
-        photoConfig: PhotoEditorConfig? = null
+        photoConfig: PhotoEditorConfig? = null,
+        telemetry: PreviewTelemetry = PreviewTelemetry()
     ): Bitmap {
         val base = when {
             style == WatchFaceStyle.PHOTO && bgFrame != null && photoConfig != null ->
@@ -688,35 +697,48 @@ object WatchFaceBuilder {
         val out = base.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
         val specs = buildOverlaySpecs(layout, accentColor, style, photoConfig)
+        val cal = java.util.Calendar.getInstance()
+        val rawHour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val dispHour = if (photoConfig?.use12Hour == true) {
+            val h12 = rawHour % 12
+            if (h12 == 0) 12 else h12
+        } else rawHour
+        val hourStr = "%02d".format(dispHour)
+        val minStr = "%02d".format(cal.get(java.util.Calendar.MINUTE))
+        val monthStr = "%02d".format(cal.get(java.util.Calendar.MONTH) + 1)
+        val dayStr = "%02d".format(cal.get(java.util.Calendar.DAY_OF_MONTH))
+        val stepsStr = telemetry.steps.coerceIn(0, 99999).toString()
+        val hrStr = telemetry.heartRate.coerceIn(0, 220).toString()
+        val batStr = telemetry.battery.coerceIn(0, 100).toString().padStart(2, '0')
         for (s in specs) {
             when (s.type) {
                 TYPE_HOUR_NUM -> {
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "1", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "0", s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, hourStr[0].toString(), s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, hourStr[1].toString(), s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_HOUR_MIN_COLON -> canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, ":", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
                 TYPE_MIN_NUM -> {
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "1", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "0", s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, minStr[0].toString(), s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, minStr[1].toString(), s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_MONTH_NUM -> {
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "1", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "2", s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, monthStr[0].toString(), s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, monthStr[1].toString(), s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_MONTH_DAY_SEP -> canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "/", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
                 TYPE_DAY_NUM -> {
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "0", s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
-                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "5", s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, dayStr[0].toString(), s.color, s.tf, s.sevenSeg), s.x.toFloat(), s.y.toFloat(), null)
+                    canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, dayStr[1].toString(), s.color, s.tf, s.sevenSeg), (s.x + s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_STEP_ICON -> canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "S", s.color, s.tf, false), s.x.toFloat(), s.y.toFloat(), null)
-                TYPE_STEP_NUM -> "2963".forEachIndexed { idx, ch ->
+                TYPE_STEP_NUM -> stepsStr.forEachIndexed { idx, ch ->
                     canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, ch.toString(), s.color, s.tf, s.sevenSeg), (s.x + idx * s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_HEART_ICON -> canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "♥", s.color, s.tf, false), s.x.toFloat(), s.y.toFloat(), null)
-                TYPE_HEART_NUM -> "76".forEachIndexed { idx, ch ->
+                TYPE_HEART_NUM -> hrStr.forEachIndexed { idx, ch ->
                     canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, ch.toString(), s.color, s.tf, s.sevenSeg), (s.x + idx * s.w).toFloat(), s.y.toFloat(), null)
                 }
-                TYPE_BAT_NUM -> "85".forEachIndexed { idx, ch ->
+                TYPE_BAT_NUM -> batStr.forEachIndexed { idx, ch ->
                     canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, ch.toString(), s.color, s.tf, s.sevenSeg), (s.x + idx * s.w).toFloat(), s.y.toFloat(), null)
                 }
                 TYPE_BAT_PERCENT -> canvas.drawBitmap(renderGlyphBitmap(s.w, s.h, "%", s.color, s.tf, false), s.x.toFloat(), s.y.toFloat(), null)
@@ -785,12 +807,12 @@ object WatchFaceBuilder {
             val dh = if (photoConfig.clockPosition == ClockPosition.CENTER) 70 else 50
             val cw = (dw * 0.45f).toInt().coerceAtLeast(10)
             val clockX = (SCREEN - (dw * 4 + cw)) / 2
-            addClock(clockX, clockY, dw, dh, Color.WHITE, tf, seg)
+            addClock(clockX, clockY, dw, dh, photoConfig.clockColor, tf, seg)
 
             val infoY = if (photoConfig.clockPosition == ClockPosition.BOTTOM) 62 else 284
             if (photoConfig.showDate) addDate(86, infoY, 15, 22, accentColor, tf, seg)
-            if (photoConfig.showBattery) addBat(214, infoY, 15, 22, Color.WHITE, tf, seg)
-            if (photoConfig.showSteps) addSteps(72, if (photoConfig.clockPosition == ClockPosition.TOP) 248 else 24, 14, 20, Color.WHITE, tf, seg)
+            if (photoConfig.showBattery) addBat(214, infoY, 15, 22, accentColor, tf, seg)
+            if (photoConfig.showSteps) addSteps(72, if (photoConfig.clockPosition == ClockPosition.TOP) 248 else 24, 14, 20, accentColor, tf, seg)
             if (photoConfig.showHeart) addHeart(210, if (photoConfig.clockPosition == ClockPosition.TOP) 248 else 24, 14, 20, Color.parseColor("#FF6E6E"), tf, seg)
             return out
         }

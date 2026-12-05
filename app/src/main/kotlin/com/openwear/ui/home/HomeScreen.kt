@@ -37,6 +37,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val today = SimpleDateFormat("EEEE, MMM d", Locale.US).format(Date()).uppercase(Locale.US)
+    var showCustomizeDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -61,61 +62,51 @@ fun HomeScreen(
             MainActivityCard(uiState = uiState)
         }
 
-        // 2-Column Bento Vitals Row: Heart Rate + SpO2
+        // Customizable Bento Grid Header
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BentoMetricCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Heart Rate",
-                    value = uiState.heartRate?.toString() ?: "--",
-                    unit = "BPM",
-                    subtitle = if (uiState.hrSamples.isNotEmpty()) "${uiState.hrSamples.size} readings today" else "Tap Vitals to measure",
-                    accentColor = CoralPrimary,
-                    icon = Icons.Default.Favorite
+                Text(
+                    "Vitals & Insights",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-                BentoMetricCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Blood Oxygen",
-                    value = uiState.spO2?.toString() ?: "--",
-                    unit = "%",
-                    subtitle = "SpO2 saturation",
-                    accentColor = BluePrimary,
-                    icon = Icons.Default.Air
-                )
+                TextButton(
+                    onClick = { showCustomizeDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Customize", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
 
-        // 2-Column Bento Row: Sleep + Weather
-        item {
+        // Dynamic 2-Column Bento Rows
+        val visibleIds = uiState.summaryCardOrder.filter { !uiState.hiddenSummaryCards.contains(it) }
+        items(visibleIds.chunked(2).size) { rowIdx ->
+            val pair = visibleIds.chunked(2)[rowIdx]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                BentoMetricCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Sleep",
-                    value = if (uiState.sleepHours > 0f) "%.1f".format(uiState.sleepHours) else "--",
-                    unit = "hrs",
-                    subtitle = "Last night",
-                    accentColor = PurplePrimary,
-                    icon = Icons.Default.Bedtime
-                )
-                BentoMetricCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Weather",
-                    value = uiState.weatherTemp?.let { "${it.toInt()}°" } ?: "--",
-                    unit = uiState.weatherEmoji ?: "",
-                    subtitle = uiState.weatherCondition ?: "Syncing weather",
-                    accentColor = BrandBlue,
-                    icon = Icons.Default.WbSunny
-                )
+                pair.forEach { cardId ->
+                    SummaryBentoTile(
+                        cardId = cardId,
+                        uiState = uiState,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
 
@@ -125,6 +116,121 @@ fun HomeScreen(
                 WeeklyActivityCard(weeklySteps = uiState.weeklySteps)
             }
         }
+    }
+
+    if (showCustomizeDialog) {
+        val cardLabels = mapOf(
+            "heart_rate" to "Heart Rate",
+            "sleep" to "Sleep",
+            "spo2" to "Blood Oxygen",
+            "stress" to "Stress & Mood",
+            "weather" to "Weather",
+            "workout" to "Latest Workout"
+        )
+        AlertDialog(
+            onDismissRequest = { showCustomizeDialog = false },
+            title = { Text("Customize Summary Cards") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    uiState.summaryCardOrder.forEachIndexed { idx, id ->
+                        val isHidden = uiState.hiddenSummaryCards.contains(id)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Checkbox(
+                                    checked = !isHidden,
+                                    onCheckedChange = { viewModel.toggleSummaryCardVisibility(id) }
+                                )
+                                Text(cardLabels[id] ?: id, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row {
+                                IconButton(
+                                    onClick = { viewModel.moveSummaryCard(id, -1) },
+                                    enabled = idx > 0
+                                ) { Icon(Icons.Default.KeyboardArrowUp, "Move up") }
+                                IconButton(
+                                    onClick = { viewModel.moveSummaryCard(id, 1) },
+                                    enabled = idx < uiState.summaryCardOrder.lastIndex
+                                ) { Icon(Icons.Default.KeyboardArrowDown, "Move down") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCustomizeDialog = false }) { Text("Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.resetSummaryLayout() }) { Text("Reset") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SummaryBentoTile(
+    cardId: String,
+    uiState: com.openwear.viewmodel.HomeUiState,
+    modifier: Modifier = Modifier
+) {
+    when (cardId) {
+        "heart_rate" -> BentoMetricCard(
+            modifier = modifier,
+            title = "Heart Rate",
+            value = uiState.heartRate?.toString() ?: "--",
+            unit = "BPM",
+            subtitle = if (uiState.hrSamples.isNotEmpty()) "${uiState.hrSamples.size} readings today" else "Tap Vitals to measure",
+            accentColor = CoralPrimary,
+            icon = Icons.Default.Favorite
+        )
+        "spo2" -> BentoMetricCard(
+            modifier = modifier,
+            title = "Blood Oxygen",
+            value = uiState.spO2?.toString() ?: "--",
+            unit = "%",
+            subtitle = "SpO2 saturation",
+            accentColor = BluePrimary,
+            icon = Icons.Default.Air
+        )
+        "sleep" -> BentoMetricCard(
+            modifier = modifier,
+            title = "Sleep",
+            value = if (uiState.sleepHours > 0f) "%.1f".format(uiState.sleepHours) else "--",
+            unit = "hrs",
+            subtitle = "Last night",
+            accentColor = PurplePrimary,
+            icon = Icons.Default.Bedtime
+        )
+        "weather" -> BentoMetricCard(
+            modifier = modifier,
+            title = "Weather",
+            value = uiState.weatherTemp?.let { "${it.toInt()}°" } ?: "--",
+            unit = uiState.weatherEmoji ?: "",
+            subtitle = uiState.weatherCondition ?: "Syncing weather",
+            accentColor = BrandBlue,
+            icon = Icons.Default.WbSunny
+        )
+        "stress" -> BentoMetricCard(
+            modifier = modifier,
+            title = "Stress",
+            value = uiState.latestStress?.toString() ?: "--",
+            unit = if (uiState.latestStress != null) "/100" else "",
+            subtitle = "Stress & Mood",
+            accentColor = OrangePrimary,
+            icon = Icons.Default.SelfImprovement
+        )
+        else -> BentoMetricCard(
+            modifier = modifier,
+            title = "Workout",
+            value = uiState.latestWorkoutName ?: "Ready",
+            unit = "",
+            subtitle = "15 Watch Sports",
+            accentColor = GreenPrimary,
+            icon = Icons.Default.FitnessCenter
+        )
     }
 }
 

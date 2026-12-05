@@ -81,9 +81,14 @@ fun HealthScreen(
         item {
             StressMoodFatigueCard(
                 moodStress = uiState.moodStress,
+                stressHistory = uiState.stressHistory,
                 isMeasuring = uiState.isMeasuringMoodStress,
                 onToggleMeasure = viewModel::toggleMoodStressMeasurement,
-                onSync = viewModel::syncMoodStress
+                onSync = viewModel::syncMoodStress,
+                onStartBreathSuggested = {
+                    viewModel.setBreathDuration(60)
+                    viewModel.startBreathSession()
+                }
             )
         }
 
@@ -99,6 +104,7 @@ fun HealthScreen(
                 afterHr = uiState.breathAfterHr,
                 lowestHr = uiState.breathLowestHr,
                 improvementText = uiState.breathImprovementText,
+                history = uiState.breathHistory,
                 onSelectDuration = viewModel::setBreathDuration,
                 onStart = viewModel::startBreathSession,
                 onStop = viewModel::stopBreathSession
@@ -408,9 +414,11 @@ private fun HealthActionsCard(
 @Composable
 private fun StressMoodFatigueCard(
     moodStress: com.openwear.ble.BleManager.MoodStressSync?,
+    stressHistory: List<com.openwear.data.model.StressRecordEntity>,
     isMeasuring: Boolean,
     onToggleMeasure: () -> Unit,
-    onSync: () -> Unit
+    onSync: () -> Unit,
+    onStartBreathSuggested: () -> Unit
 ) {
     val moodLabel = when (moodStress?.mood) {
         0 -> "Negative"
@@ -468,6 +476,24 @@ private fun StressMoodFatigueCard(
         ) {
             Text(if (isMeasuring) "Stop Stress/Mood Scan" else "Measure Stress, Fatigue & Mood")
         }
+        if ((moodStress?.stress ?: 0) >= 60) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onStartBreathSuggested,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("High Stress Detected — Start 1-min Breath Training", color = CyanStand)
+            }
+        }
+        if (stressHistory.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Recent Trend (${stressHistory.size} readings • Avg Stress ${stressHistory.map { it.stress }.average().toInt()})",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -482,6 +508,7 @@ private fun BreathTrainingCard(
     afterHr: Int?,
     lowestHr: Int?,
     improvementText: String?,
+    history: List<com.openwear.data.model.BreathSessionEntity>,
     onSelectDuration: (Int) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit
@@ -567,6 +594,39 @@ private fun BreathTrainingCard(
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(if (isActive) "Stop Breath Training" else "Start Breath Training")
+        }
+        if (history.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(Modifier.height(8.dp))
+            val avgDrop = history.map { it.bpmDrop }.average().toInt()
+            Text(
+                "Session History (${history.size} • Avg ${if (avgDrop >= 0) "-$avgDrop" else "+${-avgDrop}"} bpm)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            val df = remember { java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.US) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                history.take(5).forEach { s ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "${df.format(java.util.Date(s.timestamp))} (${s.durationSec}s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "${s.beforeHr}→${s.afterHr} bpm (${if (s.bpmDrop >= 0) "-${s.bpmDrop}" else "+${-s.bpmDrop}"})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (s.bpmDrop > 0) GreenPrimary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         }
     }
 }

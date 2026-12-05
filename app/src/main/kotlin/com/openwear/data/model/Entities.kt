@@ -56,7 +56,32 @@ data class WorkoutEntity(
     val calories: Int = 0,
     val distanceMeters: Float = 0f,
     val avgHeartRate: Int = 0,
+    val maxHeartRate: Int = 0,
+    val zoneLightSec: Int = 0,
+    val zoneModerateSec: Int = 0,
+    val zoneVigorousSec: Int = 0,
+    val zonePeakSec: Int = 0,
     val deviceId: String = "dizo_watch_r"
+)
+
+@Entity(tableName = "breath_sessions")
+data class BreathSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    val durationSec: Int,
+    val beforeHr: Int,
+    val lowestHr: Int,
+    val afterHr: Int,
+    val bpmDrop: Int
+)
+
+@Entity(tableName = "stress_records")
+data class StressRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    val stress: Int,
+    val fatigue: Int,
+    val mood: Int
 )
 
 @Entity(tableName = "devices")

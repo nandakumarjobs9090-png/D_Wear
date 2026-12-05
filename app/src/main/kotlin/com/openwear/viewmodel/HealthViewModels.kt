@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleManager
 import com.openwear.ble.WorkoutRealtimeSync
+import com.openwear.data.model.BreathSessionEntity
 import com.openwear.data.model.ExportFormat
 import com.openwear.data.model.HeartRateEntity
 import com.openwear.data.model.SpO2Entity
+import com.openwear.data.model.StressRecordEntity
 import com.openwear.data.model.WorkoutEntity
 import com.openwear.data.repository.HealthRepository
 import com.openwear.data.repository.SettingsRepository
@@ -39,6 +41,8 @@ data class HealthUiState(
     val breathAfterHr: Int? = null,
     val breathLowestHr: Int? = null,
     val breathImprovementText: String? = null,
+    val breathHistory: List<BreathSessionEntity> = emptyList(),
+    val stressHistory: List<StressRecordEntity> = emptyList(),
     val exportMessage: String? = null
 )
 
@@ -154,6 +158,22 @@ class HealthViewModel @Inject constructor(
             breathLowestHr = lowest,
             breathImprovementText = summary
         )
+        val bHr = before ?: after ?: 0
+        val aHr = after ?: before ?: 0
+        val lHr = lowest ?: minOf(bHr, aHr)
+        val drop = if (before != null && after != null) before - after else 0
+        viewModelScope.launch {
+            repository.saveBreathSession(
+                BreathSessionEntity(
+                    timestamp = System.currentTimeMillis(),
+                    durationSec = _uiState.value.breathDurationSec,
+                    beforeHr = bHr,
+                    lowestHr = lHr,
+                    afterHr = aHr,
+                    bpmDrop = drop
+                )
+            )
+        }
     }
 
     fun exportHealthData(format: ExportFormat) {
@@ -206,6 +226,16 @@ class HealthViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(isMeasuringMoodStress = m)
             }
         }
+        viewModelScope.launch {
+            repository.getRecentBreathSessions().collect { list ->
+                _uiState.value = _uiState.value.copy(breathHistory = list)
+            }
+        }
+        viewModelScope.launch {
+            repository.getRecentStressRecords().collect { list ->
+                _uiState.value = _uiState.value.copy(stressHistory = list)
+            }
+        }
     }
 }
 
@@ -219,7 +249,8 @@ data class ActivityUiState(
     val weekLabels: List<String> = emptyList(),
     val isWorkoutActive: Boolean = false,
     val workoutRealtime: WorkoutRealtimeSync? = null,
-    val recentWorkouts: List<WorkoutEntity> = emptyList()
+    val recentWorkouts: List<WorkoutEntity> = emptyList(),
+    val favoriteWorkouts: Set<String> = emptySet()
 )
 
 @HiltViewModel
@@ -232,9 +263,27 @@ class ActivityViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ActivityUiState())
     val uiState: StateFlow<ActivityUiState> = _uiState.asStateFlow()
     private var workoutStartTs: Long = 0L
+    private var workoutMaxHr: Int = 0
+    private var workoutHrSum: Int = 0
+    private var workoutHrCount: Int = 0
+    private var zoneLightSec: Int = 0
+    private var zoneModerateSec: Int = 0
+    private var zoneVigorousSec: Int = 0
+    private var zonePeakSec: Int = 0
+
+    fun toggleFavoriteWorkout(name: String) {
+        settings.toggleFavoriteWorkout(name)
+    }
 
     fun startWorkout(sportType: Int) {
         workoutStartTs = System.currentTimeMillis()
+        workoutMaxHr = 0
+        workoutHrSum = 0
+        workoutHrCount = 0
+        zoneLightSec = 0
+        zoneModerateSec = 0
+        zoneVigorousSec = 0
+        zonePeakSec = 0
         bleManager.startWorkout(sportType)
     }
 
@@ -245,6 +294,9 @@ class ActivityViewModel @Inject constructor(
         if (workoutStartTs > 0L) {
             val endTs = System.currentTimeMillis()
             val startTs = workoutStartTs
+            val avgHr = if (workoutHrCount > 0) workoutHrSum / workoutHrCount else (rt?.hr ?: 0)
+            val maxHr = maxOf(workoutMaxHr, rt?.hr ?: 0)
+            val l = zoneLightSec; val m = zoneModerateSec; val v = zoneVigorousSec; val p = zonePeakSec
             workoutStartTs = 0L
             viewModelScope.launch {
                 repository.saveWorkout(
@@ -255,7 +307,12 @@ class ActivityViewModel @Inject constructor(
                         steps = rt?.steps ?: 0,
                         calories = rt?.calories ?: 0,
                         distanceMeters = rt?.distanceMeters ?: 0f,
-                        avgHeartRate = rt?.hr ?: 0
+                        avgHeartRate = avgHr,
+                        maxHeartRate = maxHr,
+                        zoneLightSec = l,
+                        zoneModerateSec = m,
+                        zoneVigorousSec = v,
+                        zonePeakSec = p
                     )
                 )
             }
@@ -330,6 +387,23 @@ class ActivityViewModel @Inject constructor(
         viewModelScope.launch {
             bleManager.workoutRealtime.collect { rt ->
                 _uiState.value = _uiState.value.copy(workoutRealtime = rt)
+                val hr = rt?.hr ?: 0
+                if (_uiState.value.isWorkoutActive && hr in 35..220) {
+                    workoutHrSum += hr
+                    workoutHrCount++
+                    if (hr > workoutMaxHr) workoutMaxHr = hr
+                    when {
+                        hr < 115 -> zoneLightSec += 2
+                        hr < 140 -> zoneModerateSec += 2
+                        hr < 165 -> zoneVigorousSec += 2
+                        else -> zonePeakSec += 2
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            settings.favoriteWorkouts.collect { favs ->
+                _uiState.value = _uiState.value.copy(favoriteWorkouts = favs)
             }
         }
         viewModelScope.launch {
@@ -350,16 +424,22 @@ data class SleepUiState(
     val sleepEfficiency: Float = 0f,
     val weeklySleepHours: List<Float> = emptyList(),
     val weekLabels: List<String> = emptyList(),
-    val avgSleepHours: Float = 0f
+    val avgSleepHours: Float = 0f,
+    val sleepPacketLogs: List<String> = emptyList()
 )
 
 @HiltViewModel
 class SleepViewModel @Inject constructor(
-    private val repository: HealthRepository
+    private val repository: HealthRepository,
+    private val bleManager: BleManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SleepUiState())
     val uiState: StateFlow<SleepUiState> = _uiState.asStateFlow()
+
+    fun syncSleepNow() {
+        bleManager.requestSync()
+    }
 
     init {
         viewModelScope.launch {
@@ -387,6 +467,11 @@ class SleepViewModel @Inject constructor(
                     weekLabels = labels,
                     avgSleepHours = avg
                 )
+            }
+        }
+        viewModelScope.launch {
+            bleManager.sleepPacketLogs.collect { logs ->
+                _uiState.value = _uiState.value.copy(sleepPacketLogs = logs)
             }
         }
     }

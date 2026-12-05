@@ -91,7 +91,21 @@ interface HealthDao {
     suspend fun insertWorkout(entity: WorkoutEntity)
 
     @Query("SELECT * FROM workouts ORDER BY startTimestamp DESC LIMIT :limit")
-    fun getRecentWorkouts(limit: Int = 20): Flow<List<WorkoutEntity>>
+    fun getRecentWorkouts(limit: Int = 50): Flow<List<WorkoutEntity>>
+
+    // --- Breath Training ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBreathSession(entity: BreathSessionEntity)
+
+    @Query("SELECT * FROM breath_sessions ORDER BY timestamp DESC LIMIT :limit")
+    fun getRecentBreathSessions(limit: Int = 30): Flow<List<BreathSessionEntity>>
+
+    // --- Stress / Fatigue / Mood ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStressRecord(entity: StressRecordEntity)
+
+    @Query("SELECT * FROM stress_records ORDER BY timestamp DESC LIMIT :limit")
+    fun getRecentStressRecords(limit: Int = 30): Flow<List<StressRecordEntity>>
 
     // --- Devices ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)

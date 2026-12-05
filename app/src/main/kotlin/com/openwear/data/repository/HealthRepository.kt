@@ -126,6 +126,20 @@ class HealthRepository @Inject constructor(
                 }
             }
         }
+        scope.launch {
+            bleManager.moodStressState.collect { ms ->
+                ms?.let {
+                    dao.insertStressRecord(
+                        StressRecordEntity(
+                            timestamp = it.timestamp,
+                            stress = it.stress,
+                            fatigue = it.fatigue,
+                            mood = it.mood
+                        )
+                    )
+                }
+            }
+        }
     }
 
     // --- Heart Rate ---
@@ -157,11 +171,21 @@ class HealthRepository @Inject constructor(
     fun getLatestSpO2(): Flow<List<SpO2Entity>> = dao.getRecentSpO2(1)
 
     // --- Workouts ---
-    fun getRecentWorkouts(): Flow<List<WorkoutEntity>> = dao.getRecentWorkouts(20)
+    fun getRecentWorkouts(): Flow<List<WorkoutEntity>> = dao.getRecentWorkouts(50)
 
     suspend fun saveWorkout(workout: WorkoutEntity) = withContext(Dispatchers.IO) {
         dao.insertWorkout(workout)
     }
+
+    // --- Breath Training ---
+    fun getRecentBreathSessions(): Flow<List<BreathSessionEntity>> = dao.getRecentBreathSessions(30)
+
+    suspend fun saveBreathSession(session: BreathSessionEntity) = withContext(Dispatchers.IO) {
+        dao.insertBreathSession(session)
+    }
+
+    // --- Stress / Fatigue / Mood ---
+    fun getRecentStressRecords(): Flow<List<StressRecordEntity>> = dao.getRecentStressRecords(30)
 
     suspend fun exportHealthData(context: android.content.Context, format: ExportFormat): java.io.File? = withContext(Dispatchers.IO) {
         val steps = dao.getRecentDays(30).first()

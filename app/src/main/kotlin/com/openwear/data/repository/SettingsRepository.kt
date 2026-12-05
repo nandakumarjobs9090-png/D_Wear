@@ -38,9 +38,17 @@ class SettingsRepository @Inject constructor(
         private const val KEY_ALARM_ENABLED = "alarm_enabled"
         private const val KEY_ALARM_HOUR = "alarm_hour"
         private const val KEY_ALARM_MINUTE = "alarm_minute"
+        private const val KEY_AUTO_RECONNECT = "auto_reconnect"
+        private const val KEY_LAST_DEVICE_MAC = "last_device_mac"
+        private const val KEY_FAVORITE_WORKOUTS = "favorite_workouts"
+        private const val KEY_NOTIFY_FILTER_ENABLED = "notify_filter_enabled"
+        private const val KEY_ALLOWED_NOTIFY_PACKAGES = "allowed_notify_packages"
+        private const val KEY_SUMMARY_ORDER = "summary_card_order"
+        private const val KEY_SUMMARY_HIDDEN = "summary_card_hidden"
         private const val DEFAULT_STEPS_GOAL = 8000
         private const val DEFAULT_HEIGHT_CM = 170
         private const val DEFAULT_WEIGHT_KG = 70
+        val DEFAULT_SUMMARY_ORDER = listOf("heart_rate", "sleep", "spo2", "stress", "weather", "workout")
     }
 
     private val _stepsGoal = MutableStateFlow(prefs.getInt(KEY_STEPS_GOAL, DEFAULT_STEPS_GOAL))
@@ -105,6 +113,40 @@ class SettingsRepository @Inject constructor(
 
     private val _alarmMinute = MutableStateFlow(prefs.getInt(KEY_ALARM_MINUTE, 0))
     val alarmMinute: StateFlow<Int> = _alarmMinute.asStateFlow()
+
+    private val _autoReconnect = MutableStateFlow(prefs.getBoolean(KEY_AUTO_RECONNECT, true))
+    val autoReconnect: StateFlow<Boolean> = _autoReconnect.asStateFlow()
+
+    private val _lastDeviceMac = MutableStateFlow(prefs.getString(KEY_LAST_DEVICE_MAC, null))
+    val lastDeviceMac: StateFlow<String?> = _lastDeviceMac.asStateFlow()
+
+    private val _favoriteWorkouts = MutableStateFlow(
+        prefs.getStringSet(KEY_FAVORITE_WORKOUTS, setOf("Table Tennis", "Jump Rope", "Outdoor Walk"))?.toSet()
+            ?: setOf("Table Tennis", "Jump Rope", "Outdoor Walk")
+    )
+    val favoriteWorkouts: StateFlow<Set<String>> = _favoriteWorkouts.asStateFlow()
+
+    private val _notifyFilterEnabled = MutableStateFlow(prefs.getBoolean(KEY_NOTIFY_FILTER_ENABLED, false))
+    val notifyFilterEnabled: StateFlow<Boolean> = _notifyFilterEnabled.asStateFlow()
+
+    private val _allowedNotifyPackages = MutableStateFlow(
+        prefs.getStringSet(KEY_ALLOWED_NOTIFY_PACKAGES, emptySet())?.toSet() ?: emptySet()
+    )
+    val allowedNotifyPackages: StateFlow<Set<String>> = _allowedNotifyPackages.asStateFlow()
+
+    private val _summaryCardOrder = MutableStateFlow(
+        prefs.getString(KEY_SUMMARY_ORDER, null)
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            ?.ifEmpty { DEFAULT_SUMMARY_ORDER }
+            ?: DEFAULT_SUMMARY_ORDER
+    )
+    val summaryCardOrder: StateFlow<List<String>> = _summaryCardOrder.asStateFlow()
+
+    private val _hiddenSummaryCards = MutableStateFlow(
+        prefs.getStringSet(KEY_SUMMARY_HIDDEN, emptySet())?.toSet() ?: emptySet()
+    )
+    val hiddenSummaryCards: StateFlow<Set<String>> = _hiddenSummaryCards.asStateFlow()
 
     /** Stride length in metres derived from height */
     val strideLengthM: Float get() = _heightCm.value * 0.415f / 100f
@@ -212,6 +254,60 @@ class SettingsRepository @Inject constructor(
     fun setAlarmMinute(minute: Int) {
         prefs.edit().putInt(KEY_ALARM_MINUTE, minute.coerceIn(0, 59)).apply()
         _alarmMinute.value = minute.coerceIn(0, 59)
+    }
+
+    fun setAutoReconnect(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_RECONNECT, enabled).apply()
+        _autoReconnect.value = enabled
+    }
+
+    fun setLastDeviceMac(mac: String?) {
+        prefs.edit().putString(KEY_LAST_DEVICE_MAC, mac).apply()
+        _lastDeviceMac.value = mac
+    }
+
+    fun toggleFavoriteWorkout(name: String) {
+        val next = _favoriteWorkouts.value.toMutableSet()
+        if (!next.add(name)) next.remove(name)
+        prefs.edit().putStringSet(KEY_FAVORITE_WORKOUTS, next).apply()
+        _favoriteWorkouts.value = next
+    }
+
+    fun setNotifyFilterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_FILTER_ENABLED, enabled).apply()
+        _notifyFilterEnabled.value = enabled
+    }
+
+    fun toggleAllowedNotifyPackage(packageName: String) {
+        val next = _allowedNotifyPackages.value.toMutableSet()
+        if (!next.add(packageName)) next.remove(packageName)
+        prefs.edit().putStringSet(KEY_ALLOWED_NOTIFY_PACKAGES, next).apply()
+        _allowedNotifyPackages.value = next
+    }
+
+    fun moveSummaryCard(id: String, delta: Int) {
+        val list = _summaryCardOrder.value.toMutableList()
+        val idx = list.indexOf(id)
+        if (idx < 0) return
+        val newIdx = (idx + delta).coerceIn(0, list.lastIndex)
+        if (idx == newIdx) return
+        list.removeAt(idx)
+        list.add(newIdx, id)
+        prefs.edit().putString(KEY_SUMMARY_ORDER, list.joinToString(",")).apply()
+        _summaryCardOrder.value = list
+    }
+
+    fun toggleSummaryCardVisibility(id: String) {
+        val next = _hiddenSummaryCards.value.toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        prefs.edit().putStringSet(KEY_SUMMARY_HIDDEN, next).apply()
+        _hiddenSummaryCards.value = next
+    }
+
+    fun resetSummaryLayout() {
+        prefs.edit().remove(KEY_SUMMARY_ORDER).remove(KEY_SUMMARY_HIDDEN).apply()
+        _summaryCardOrder.value = DEFAULT_SUMMARY_ORDER
+        _hiddenSummaryCards.value = emptySet()
     }
 
     /** Compute calories burned from step count using MET-based formula */

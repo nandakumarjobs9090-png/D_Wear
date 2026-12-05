@@ -34,7 +34,11 @@ data class HomeUiState(
     val weatherTemp: Float? = null,
     val weatherCondition: String? = null,
     val weatherEmoji: String? = null,
-    val hrSamples: List<Int> = emptyList()
+    val hrSamples: List<Int> = emptyList(),
+    val latestStress: Int? = null,
+    val latestWorkoutName: String? = null,
+    val summaryCardOrder: List<String> = SettingsRepository.DEFAULT_SUMMARY_ORDER,
+    val hiddenSummaryCards: Set<String> = emptySet()
 )
 
 @HiltViewModel
@@ -111,7 +115,31 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(stepsGoal = goal)
             }
         }
+        viewModelScope.launch {
+            bleManager.moodStressState.collect { ms ->
+                _uiState.value = _uiState.value.copy(latestStress = ms?.stress)
+            }
+        }
+        viewModelScope.launch {
+            repository.getRecentWorkouts().collect { list ->
+                _uiState.value = _uiState.value.copy(latestWorkoutName = list.firstOrNull()?.type)
+            }
+        }
+        viewModelScope.launch {
+            settings.summaryCardOrder.collect { order ->
+                _uiState.value = _uiState.value.copy(summaryCardOrder = order)
+            }
+        }
+        viewModelScope.launch {
+            settings.hiddenSummaryCards.collect { hidden ->
+                _uiState.value = _uiState.value.copy(hiddenSummaryCards = hidden)
+            }
+        }
     }
+
+    fun moveSummaryCard(id: String, delta: Int) = settings.moveSummaryCard(id, delta)
+    fun toggleSummaryCardVisibility(id: String) = settings.toggleSummaryCardVisibility(id)
+    fun resetSummaryLayout() = settings.resetSummaryLayout()
 
     private fun loadStoredData() {
         viewModelScope.launch {

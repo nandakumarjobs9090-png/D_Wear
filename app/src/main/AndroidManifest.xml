@@ -73,6 +73,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- Home Screen Widget -->
+        <receiver
+            android:name=".widget.DWearWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/d_wear_widget_info" />
+        </receiver>
+
         <!-- FileProvider for in-app APK updates -->
         <provider
             android:name="androidx.core.content.FileProvider"

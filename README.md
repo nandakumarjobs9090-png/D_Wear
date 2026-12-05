@@ -52,13 +52,13 @@ When smartwatch manufacturers discontinue their companion apps or pull them from
 
 | Category | Capabilities |
 |---|---|
-| **Health & Activity Sync** | Hourly & daily steps, distance, calories, sleep stages (deep / light / awake), 24-hour heart rate + daily min/max/avg, 24-hour SpO2, auto time/units/profile sync, and multi-day weather push |
-| **Live Telemetry, Stress & Breath** | On-demand Heart Rate, SpO2, **Stress / Fatigue / Mood** (`0x44`), **Guided 4-4-6 Breath Training** with Before/Lowest/After HR comparison, and one-tap **CSV / JSON** health export |
-| **15 Watch Workout Modes** | Start/stop workouts from phone or watch (`0xFD`) with real-time HR, steps, pace & calories: Outdoor Walk, Run, Cycle, Jump Rope, Swimming, Badminton, Table Tennis, Mountaineering, Basketball, Football, Yoga, Gymnastics, Freestyle, Skiing, and Strength |
-| **Apple Fitness / Zepp UI** | Daylight-first dashboard with concentric 3-ring Activity hero (Steps, Move, Distance), 2-column Bento Vitals/Sleep/Weather grid, and tappable Watch Status pill |
-| **Watch Face Studio (`360×360`)** | Pinned live dial preview, **Store / Animated / Photo & GIF** category tabs + Preset Dropdown, **Recent Watch Faces** strip (tap for 1-click upload, long-press to **Edit** or **Delete**), smart **Upload / Stop / Retry** button, and **Save PNG** export |
-| **Photo & GIF Face Editor** | Compact 3-tab editor (**Crop & Filter \| Clock & Font \| Widgets**) with drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, color filters, clock position, digit font styles, GIF speed, and live widget toggles |
-| **Smart Companion** | Unified Watch Connection & Scan card (Start Scan / Disconnect), auto-hidden Connection Help once paired, real-time app notification forwarding (`0xC5` UTF-16BE), Find Watch, Find Phone, Alarms, Sedentary & Drink Water reminders, and DND |
+| **Health & Activity Sync** | Hourly & daily steps, distance, calories, sleep stages (deep / light / awake), **Sleep Sync Packet Diagnostics**, 24-hour heart rate + daily min/max/avg, 24-hour SpO2, auto time/units/profile sync, and multi-day weather push |
+| **Live Telemetry, Stress & Breath** | On-demand Heart Rate, SpO2, **Stress / Fatigue / Mood** (`0x44`) history trends + high-stress breath prompt, **Guided 4-4-6 Breath Training** with **Session History** & BPM drop comparison, and **CSV / JSON** export |
+| **15 Watch Workout Modes** | Start/stop workouts from phone or watch (`0xFD`) with **Pinned Quick-Start Favorites**, **Workout History** with sport filtering, **Max HR**, and **4-Zone HR breakdown** across all 15 sports |
+| **Customizable Summary & Widget** | Daylight Apple Fitness / Zepp dashboard with concentric 3-ring Activity hero, **Customizable Bento Grid** (reorder & show/hide cards), and an **Android Home-Screen Widget** (Steps, HR, Battery, Connection) |
+| **Watch Face Studio (`360×360`)** | Pinned live dial preview (with real Steps/HR/Battery), **Store / Animated / Photo & GIF** tabs + Preset Dropdown, **Recent Watch Faces** (1-click upload, long-press **Pin / Rename / Edit / Delete**), `XX / 1024 KB` size readout, smart **Upload / Stop / Retry** button, and **Save PNG** |
+| **Photo & GIF Face Editor** | Compact 3-tab editor (**Crop & Filter \| Clock & Font \| Widgets**) with auto-fit GIF compression, drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, filters, separate **Clock Color**, 12h/24h preview, GIF speed, and live widgets |
+| **Smart Companion** | Unified Watch Connection & Scan card with **Auto-Reconnect** & 1-tap **Reconnect**, quick **DND / Alarm / Drink Water / Sedentary** toggles, **Per-App Notification Filter**, Find Watch, and Find Phone |
 | **Diagnostics & OTA** | Real-time BLE GATT packet logger with CSV export and built-in GitHub Releases OTA updater |
 
 ---
