@@ -106,5 +106,8 @@ dependencies {
     // Permissions
     implementation(libs.accompanist.permissions)
 
+    // OpenStreetMap (osmdroid) for built-in Navigate tab
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
+
     debugImplementation(libs.androidx.ui.tooling)
 }

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.*
 sealed class Screen(val route: String) {
     object Today : Screen("today")
     object Fitness : Screen("fitness")
+    object Navigate : Screen("navigate")
     object Sleep : Screen("sleep")
     object Health : Screen("health")
     object Device : Screen("device")
@@ -26,6 +27,7 @@ data class BottomNavItem(
 val bottomNavItems = listOf(
     BottomNavItem(Screen.Today, "Summary", Icons.Filled.Home, Icons.Outlined.Home),
     BottomNavItem(Screen.Fitness, "Activity", Icons.Filled.DirectionsRun, Icons.Outlined.DirectionsRun),
+    BottomNavItem(Screen.Navigate, "Navigate", Icons.Filled.Navigation, Icons.Outlined.Navigation),
     BottomNavItem(Screen.Sleep, "Sleep", Icons.Filled.Bedtime, Icons.Outlined.Bedtime),
     BottomNavItem(Screen.Health, "Vitals", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
     BottomNavItem(Screen.Device, "Watch", Icons.Filled.Watch, Icons.Outlined.Watch),

@@ -45,6 +45,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_ALLOWED_NOTIFY_PACKAGES = "allowed_notify_packages"
         private const val KEY_SUMMARY_ORDER = "summary_card_order"
         private const val KEY_SUMMARY_HIDDEN = "summary_card_hidden"
+        private const val KEY_GMAPS_BRIDGE = "gmaps_bridge_enabled"
         private const val DEFAULT_STEPS_GOAL = 8000
         private const val DEFAULT_HEIGHT_CM = 170
         private const val DEFAULT_WEIGHT_KG = 70
@@ -147,6 +148,9 @@ class SettingsRepository @Inject constructor(
         prefs.getStringSet(KEY_SUMMARY_HIDDEN, emptySet())?.toSet() ?: emptySet()
     )
     val hiddenSummaryCards: StateFlow<Set<String>> = _hiddenSummaryCards.asStateFlow()
+
+    private val _gmapsBridgeEnabled = MutableStateFlow(prefs.getBoolean(KEY_GMAPS_BRIDGE, true))
+    val gmapsBridgeEnabled: StateFlow<Boolean> = _gmapsBridgeEnabled.asStateFlow()
 
     /** Stride length in metres derived from height */
     val strideLengthM: Float get() = _heightCm.value * 0.415f / 100f
@@ -308,6 +312,11 @@ class SettingsRepository @Inject constructor(
         prefs.edit().remove(KEY_SUMMARY_ORDER).remove(KEY_SUMMARY_HIDDEN).apply()
         _summaryCardOrder.value = DEFAULT_SUMMARY_ORDER
         _hiddenSummaryCards.value = emptySet()
+    }
+
+    fun setGmapsBridgeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GMAPS_BRIDGE, enabled).apply()
+        _gmapsBridgeEnabled.value = enabled
     }
 
     /** Compute calories burned from step count using MET-based formula */

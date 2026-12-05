@@ -30,16 +30,29 @@ class OpenWearNotificationListener : NotificationListenerService() {
         val settings = ep.settingsRepository()
         val bleManager = ep.bleManager()
 
-        if (!settings.watchNotifications.value) return
-        if (settings.notifyFilterEnabled.value &&
-            !settings.allowedNotifyPackages.value.contains(sbn.packageName)
-        ) return
         if (bleManager.connectionState.value !is BleConnectionState.Connected) return
 
         val extras = sbn.notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return
+
+        // Dedicated Google Maps Turn-by-Turn Bridge (0xC5)
+        if (sbn.packageName == "com.google.android.apps.maps" && settings.gmapsBridgeEnabled.value) {
+            val navMsg = listOf("🧭 $title", text, subText).filter { it.isNotBlank() }.joinToString(" • ")
+            val now = System.currentTimeMillis()
+            if (navMsg == lastSentKey && now - lastSentTime < 4000L) return
+            lastSentKey = navMsg
+            lastSentTime = now
+            bleManager.sendWatchNotification(navMsg, appType = 4)
+            return
+        }
+
+        if (!settings.watchNotifications.value) return
+        if (settings.notifyFilterEnabled.value &&
+            !settings.allowedNotifyPackages.value.contains(sbn.packageName)
+        ) return
 
         val formatted = listOf(title, text).filter { it.isNotEmpty() }.joinToString(": ")
         val now = System.currentTimeMillis()

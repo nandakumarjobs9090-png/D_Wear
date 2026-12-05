@@ -1035,4 +1035,200 @@ object WatchFaceBuilder {
             emptyList()
         }
     }
+
+    private val navPhotoConfig = PhotoEditorConfig(
+        dimPercent = 0,
+        vignette = false,
+        clockPosition = ClockPosition.BOTTOM,
+        fontStyle = DigitFontStyle.BOLD,
+        showDate = false,
+        showSteps = false,
+        showHeart = false,
+        showBattery = true,
+        showTicks = false,
+        clockColor = Color.WHITE
+    )
+
+    private fun renderNavigationDialBackground(
+        osmTile: Bitmap?,
+        center: Pair<Double, Double>?,
+        routePoints: List<Pair<Double, Double>>,
+        bearingDeg: Float,
+        arrow: String,
+        distanceLabel: String,
+        streetLabel: String,
+        etaLabel: String
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(SCREEN, SCREEN, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.parseColor("#0B1117"))
+
+        // Draw dark-tinted OSM map tile or fallback tactical grid
+        if (osmTile != null) {
+            val scaled = Bitmap.createScaledBitmap(osmTile, SCREEN, SCREEN, true)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val cm = ColorMatrix().apply {
+                    setSaturation(0.35f)
+                    postConcat(ColorMatrix(floatArrayOf(
+                        -0.65f, 0f, 0f, 0f, 210f,
+                        0f, -0.65f, 0f, 0f, 215f,
+                        0f, 0f, -0.65f, 0f, 225f,
+                        0f, 0f, 0f, 1f, 0f
+                    )))
+                }
+                colorFilter = ColorMatrixColorFilter(cm)
+            }
+            c.drawBitmap(scaled, 0f, 0f, paint)
+        } else {
+            val gridPaint = Paint().apply {
+                color = Color.parseColor("#1B2631")
+                strokeWidth = 1.5f
+            }
+            for (g in 45 until SCREEN step 45) {
+                c.drawLine(g.toFloat(), 0f, g.toFloat(), SCREEN.toFloat(), gridPaint)
+                c.drawLine(0f, g.toFloat(), SCREEN.toFloat(), g.toFloat(), gridPaint)
+            }
+        }
+
+        // Draw route polyline centered on user GPS
+        if (center != null && routePoints.size >= 2) {
+            val (cLat, cLon) = center
+            val metersPerDegLat = 111_320.0
+            val metersPerDegLon = 111_320.0 * kotlin.math.cos(Math.toRadians(cLat)).coerceAtLeast(0.2)
+            val pxPerMeter = 0.42f // ~420m radius across dial
+            val cx = SCREEN / 2f
+            val cy = SCREEN * 0.50f
+
+            val path = android.graphics.Path()
+            var started = false
+            for ((pLat, pLon) in routePoints) {
+                val dxM = (pLon - cLon) * metersPerDegLon
+                val dyM = (pLat - cLat) * metersPerDegLat
+                val sx = cx + (dxM * pxPerMeter).toFloat()
+                val sy = cy - (dyM * pxPerMeter).toFloat()
+                if (!started) {
+                    path.moveTo(sx, sy)
+                    started = true
+                } else {
+                    path.lineTo(sx, sy)
+                }
+            }
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 12f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = Color.parseColor("#5500E5FF")
+            }
+            val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = Color.parseColor("#00E5FF")
+            }
+            c.drawPath(path, glowPaint)
+            c.drawPath(path, routePaint)
+        }
+
+        // Current position chevron at center
+        c.save()
+        c.rotate(bearingDeg, SCREEN / 2f, SCREEN * 0.50f)
+        val chevron = android.graphics.Path().apply {
+            moveTo(SCREEN / 2f, SCREEN * 0.50f - 14f)
+            lineTo(SCREEN / 2f + 11f, SCREEN * 0.50f + 11f)
+            lineTo(SCREEN / 2f, SCREEN * 0.50f + 5f)
+            lineTo(SCREEN / 2f - 11f, SCREEN * 0.50f + 11f)
+            close()
+        }
+        c.drawPath(chevron, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00FF9D") })
+        c.restore()
+
+        // Top Turn-by-Turn HUD Banner
+        val hudBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD0D1620") }
+        c.drawRoundRect(RectF(42f, 24f, SCREEN - 42f, 118f), 22f, 22f, hudBg)
+
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            textSize = 42f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        c.drawText(arrow, 84f, 82f, arrowPaint)
+
+        val distPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        c.drawText(distanceLabel, 118f, 66f, distPaint)
+
+        val etaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#69F0AE")
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        c.drawText(etaLabel, SCREEN - 56f, 64f, etaPaint)
+
+        val streetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B0BEC5")
+            textSize = 19f
+        }
+        val clippedStreet = if (streetLabel.length > 18) streetLabel.take(17) + "…" else streetLabel
+        c.drawText(clippedStreet, 118f, 98f, streetPaint)
+
+        // Bottom clock backdrop so time digits stay crisp
+        val botBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CC0D1620") }
+        c.drawRect(0f, 220f, SCREEN.toFloat(), SCREEN.toFloat(), botBg)
+
+        return bmp
+    }
+
+    fun buildNavigationDial(
+        osmTile: Bitmap?,
+        center: Pair<Double, Double>?,
+        routePoints: List<Pair<Double, Double>>,
+        bearingDeg: Float,
+        arrow: String,
+        distanceLabel: String,
+        streetLabel: String,
+        etaLabel: String,
+        battery: Int = 85
+    ): ByteArray {
+        val bg = renderNavigationDialBackground(
+            osmTile, center, routePoints, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+        )
+        return buildPhotoDial(
+            bgBitmap = bg,
+            accentColor = Color.parseColor("#00E5FF"),
+            layout = WatchFaceLayout.COMPACT_PHOTO,
+            style = WatchFaceStyle.PHOTO,
+            photoConfig = navPhotoConfig
+        )
+    }
+
+    fun renderNavigationPreview(
+        osmTile: Bitmap?,
+        center: Pair<Double, Double>?,
+        routePoints: List<Pair<Double, Double>>,
+        bearingDeg: Float,
+        arrow: String,
+        distanceLabel: String,
+        streetLabel: String,
+        etaLabel: String,
+        battery: Int = 85
+    ): Bitmap {
+        val bg = renderNavigationDialBackground(
+            osmTile, center, routePoints, bearingDeg, arrow, distanceLabel, streetLabel, etaLabel
+        )
+        return renderPreviewComposite(
+            style = WatchFaceStyle.PHOTO,
+            bgFrame = bg,
+            layout = WatchFaceLayout.COMPACT_PHOTO,
+            accentColor = Color.parseColor("#00E5FF"),
+            photoConfig = navPhotoConfig,
+            telemetry = PreviewTelemetry(battery = battery)
+        )
+    }
 }

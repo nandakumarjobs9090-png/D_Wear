@@ -144,6 +144,9 @@ fun OpenWearMainApp() {
             composable(Screen.Fitness.route) {
                 ActivityScreen()
             }
+            composable(Screen.Navigate.route) {
+                com.openwear.ui.navigate.NavigateScreen()
+            }
             composable(Screen.Sleep.route) {
                 SleepScreen()
             }
