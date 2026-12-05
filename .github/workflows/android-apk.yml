@@ -1,0 +1,79 @@
+name: Build D Wear APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: android-debug-keystore-v1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean assembleDebug
+
+      - name: Generate version metadata
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          COMMIT_MSG=$(git log -1 --pretty=%s | python3 -c "import json,sys; print(json.dumps(sys.stdin.read().strip()))")
+          cat <<EOF > version.json
+          {
+            "buildNumber": ${GITHUB_RUN_NUMBER},
+            "sha": "${SHORT_SHA}",
+            "message": ${COMMIT_MSG},
+            "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-dev/app-debug.apk"
+          }
+          EOF
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: D-Wear-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish latest-dev Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-dev
+          name: "D Wear Dev Build #${{ github.run_number }}"
+          body: "Automated build for commit `${{ github.sha }}`"
+          prerelease: true
+          make_latest: true
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            version.json
