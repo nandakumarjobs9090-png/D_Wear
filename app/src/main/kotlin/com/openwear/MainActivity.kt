@@ -77,6 +77,17 @@ fun OpenWearMainApp() {
 
     val showBottomBar = currentDestination?.route in bottomNavItems.map { it.screen.route }
 
+    fun navigateTopLevel(screen: Screen) {
+        if (currentDestination?.route == screen.route) return
+        navController.navigate(screen.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -88,15 +99,7 @@ fun OpenWearMainApp() {
             ) {
                 OpenWearBottomBar(
                     currentDestination = currentDestination,
-                    onNavigate = { screen ->
-                        navController.navigate(screen.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
+                    onNavigate = ::navigateTopLevel
                 )
             }
         }
@@ -126,7 +129,7 @@ fun OpenWearMainApp() {
         ) {
             composable(Screen.Today.route) {
                 HomeScreen(
-                    onNavigateToDevice = { navController.navigate(Screen.Device.route) },
+                    onNavigateToDevice = { navigateTopLevel(Screen.Device) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
                 )
             }
