@@ -39,66 +39,8 @@ class HealthRepository @Inject constructor(
         observeAndPersist()
     }
 
-    /**
-     * When a fresh BLE connection is established, delete today's stale DB step record
-     * so the UI shows '--' until the first real packet arrives (within ~60 seconds).
-     */
     private fun observeConnectionEvents() {
-        scope.launch {
-            bleManager.connectionState.collect { state ->
-                if (state is BleConnectionState.Connected) {
-                    generateMockHistoryIfEmpty()
-                }
-            }
-        }
-    }
-
-    private suspend fun generateMockHistoryIfEmpty() {
-        withContext(Dispatchers.IO) {
-            val sleepCount = dao.getRecentSleep(7).first().size
-            if (sleepCount < 3) {
-                val cal = Calendar.getInstance()
-                val sleepFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                for (i in 7 downTo 1) {
-                    cal.time = Date()
-                    cal.add(Calendar.DAY_OF_YEAR, -i)
-                    val dateStr = sleepFmt.format(cal.time)
-                    
-                    val sleepTimeMs = (7.0f + (Math.random() * 1.5f).toFloat()) * 3600_000L
-                    val deepMs = (sleepTimeMs * 0.25f).toLong()
-                    val lightMs = (sleepTimeMs * 0.55f).toLong()
-                    val remMs = (sleepTimeMs * 0.15f).toLong()
-                    val awakeMs = (sleepTimeMs * 0.05f).toLong()
-                    val score = 75 + (Math.random() * 18).toInt()
-                    val efficiency = 0.85f + (Math.random() * 0.1f).toFloat()
-
-                    dao.insertSleep(
-                        SleepEntity(
-                            date = dateStr,
-                            startTimestamp = System.currentTimeMillis() - i * 24 * 3600_000L - sleepTimeMs.toLong(),
-                            endTimestamp = System.currentTimeMillis() - i * 24 * 3600_000L,
-                            totalMs = sleepTimeMs.toLong(),
-                            deepMs = deepMs,
-                            lightMs = lightMs,
-                            remMs = remMs,
-                            awakeMs = awakeMs,
-                            score = score,
-                            efficiency = efficiency
-                        )
-                    )
-
-                    // Generate SpO2 readings
-                    for (h in 0..3) {
-                        dao.insertSpO2(
-                            SpO2Entity(
-                                timestamp = System.currentTimeMillis() - i * 24 * 3600_000L + h * 6 * 3600_000L,
-                                percent = 95 + (Math.random() * 5).toInt()
-                            )
-                        )
-                    }
-                }
-            }
-        }
+        // Real watch data only — never seed fake/mock sleep or SpO2 history.
     }
 
     private fun observeAndPersist() {

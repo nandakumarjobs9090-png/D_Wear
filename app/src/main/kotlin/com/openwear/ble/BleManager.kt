@@ -93,6 +93,19 @@ class BleManager @Inject constructor(
     private val _isWorkoutActive = MutableStateFlow(false)
     val isWorkoutActive: StateFlow<Boolean> = _isWorkoutActive.asStateFlow()
 
+    data class MoodStressSync(
+        val mood: Int,
+        val stress: Int,
+        val fatigue: Int,
+        val timestamp: Long = System.currentTimeMillis()
+    )
+
+    private val _moodStressState = MutableStateFlow<MoodStressSync?>(null)
+    val moodStressState: StateFlow<MoodStressSync?> = _moodStressState.asStateFlow()
+
+    private val _isMoodStressMeasuring = MutableStateFlow(false)
+    val isMoodStressMeasuring: StateFlow<Boolean> = _isMoodStressMeasuring.asStateFlow()
+
     private val _dialUploadProgress = MutableStateFlow<Float?>(null)
     val dialUploadProgress: StateFlow<Float?> = _dialUploadProgress.asStateFlow()
 
@@ -638,9 +651,43 @@ class BleManager @Inject constructor(
                     }
                 }
             }
+            0x44 -> {
+                val hex = data.joinToString(" ") { "%02X".format(it) }
+                diagnostic("MOOD/STRESS (0x44): $hex")
+                val sub = if (data.size >= 2) (data[1].toInt() and 0xFF) else -1
+                if (sub == 0x11 && data.size >= 5) {
+                    val m = data[2].toInt() and 0xFF
+                    val s = data[3].toInt() and 0xFF
+                    val f = data[4].toInt() and 0xFF
+                    if (m != 0xFF && s != 0xFF && f != 0xFF && (s > 0 || f > 0)) {
+                        _moodStressState.value = MoodStressSync(mood = m, stress = s, fatigue = f)
+                        _isMoodStressMeasuring.value = false
+                    }
+                } else if (sub == 0xFA && data.size >= 11 && (data[2].toInt() and 0xFF) != 0xFD) {
+                    var idx = 8
+                    while (idx + 2 < data.size) {
+                        val m = data[idx].toInt() and 0xFF
+                        val s = data[idx + 1].toInt() and 0xFF
+                        val f = data[idx + 2].toInt() and 0xFF
+                        if (m != 0xFF && s != 0xFF && f != 0xFF && (s > 0 || f > 0)) {
+                            _moodStressState.value = MoodStressSync(mood = m, stress = s, fatigue = f)
+                        }
+                        idx += 3
+                    }
+                }
+            }
             0xFD -> {
-                // Workout realtime telemetry (14 bytes): FD <type> <hr> <cal16> <pace_m> <pace_s> <steps24> <cnt16> <km> <km_frac2>
-                if (data.size == 14) {
+                if (data.size == 4) {
+                    val state = data[1].toInt() and 0xFF
+                    val sportType = data[2].toInt() and 0xFF
+                    if (state == 0x11) {
+                        _isWorkoutActive.value = true
+                        _workoutRealtime.value = WorkoutRealtimeSync(sportType, sportNameForType(sportType), 0, 0, 0, 0, 0f)
+                    } else if (state == 0x00) {
+                        _isWorkoutActive.value = false
+                    }
+                } else if (data.size == 14) {
+                    // Workout realtime telemetry (14 bytes): FD <type> <hr> <cal16> <pace_m> <pace_s> <steps24> <cnt16> <km> <km_frac2>
                     val sportType = data[1].toInt() and 0xFF
                     val hr = data[2].toInt() and 0xFF
                     val calories = ((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF)
@@ -1223,12 +1270,57 @@ class BleManager @Inject constructor(
         )
     }
 
+    /** Start or stop Stress / Mood / Fatigue measurement (44 11 01 / 44 11 00). */
+    fun setMoodStressMeasurement(start: Boolean) {
+        val gatt = bluetoothGatt ?: return
+        if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) == null) return
+        _isMoodStressMeasuring.value = start
+        enqueueWrite(
+            DizoUuids.SERVICE_TALKGO_REALTIME,
+            DizoUuids.CHAR_TALKGO_CMD_WRITE,
+            byteArrayOf(0x44, 0x11, if (start) 0x01 else 0x00)
+        )
+    }
+
+    /** Sync today's Stress / Mood / Fatigue history (44 FA yyyy(BE) MM dd). */
+    fun syncMoodStressToday() {
+        val gatt = bluetoothGatt ?: return
+        if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) == null) return
+        val cal = Calendar.getInstance()
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        enqueueWrite(
+            DizoUuids.SERVICE_TALKGO_REALTIME,
+            DizoUuids.CHAR_TALKGO_CMD_WRITE,
+            byteArrayOf(
+                0x44,
+                0xFA.toByte(),
+                ((year shr 8) and 0xFF).toByte(),
+                (year and 0xFF).toByte(),
+                month.toByte(),
+                day.toByte()
+            )
+        )
+    }
+
     private fun sportNameForType(type: Int): String = when (type) {
         0x01 -> "Outdoor Run"
-        0x02 -> "Cycling"
+        0x02 -> "Outdoor Cycle"
+        0x03 -> "Jump Rope"
+        0x04 -> "Swimming"
+        0x05 -> "Badminton"
+        0x06 -> "Table Tennis"
+        0x07 -> "Tennis"
+        0x08 -> "Mountaineering"
         0x09 -> "Walking"
-        0x19 -> "Free Training"
+        0x0A -> "Basketball"
+        0x0B -> "Football"
+        0x13 -> "Yoga"
+        0x16 -> "Gymnastics"
+        0x19 -> "Freestyle Training"
         0x23 -> "Outdoor Walk"
+        0x25 -> "Skiing"
         else -> "Workout #$type"
     }
 

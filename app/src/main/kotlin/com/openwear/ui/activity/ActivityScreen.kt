@@ -319,41 +319,40 @@ private fun WorkoutControlCard(
                 Text("Stop Workout")
             }
         } else {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onStart(0x23) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-                ) {
-                    Text("Walk", style = MaterialTheme.typography.labelMedium)
-                }
-                Button(
-                    onClick = { onStart(0x01) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-                ) {
-                    Text("Run", style = MaterialTheme.typography.labelMedium)
-                }
-                Button(
-                    onClick = { onStart(0x02) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = OrangePrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-                ) {
-                    Text("Cycle", style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(
-                    onClick = { onStart(0x19) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-                ) {
-                    Text("Free", style = MaterialTheme.typography.labelMedium)
+            val workouts = listOf(
+                0x23 to "Outdoor Walk",
+                0x01 to "Outdoor Run",
+                0x02 to "Outdoor Cycle",
+                0x03 to "Jump Rope",
+                0x04 to "Swimming",
+                0x05 to "Badminton",
+                0x06 to "Table Tennis",
+                0x08 to "Mountaineer",
+                0x0A to "Basketball",
+                0x0B to "Football",
+                0x13 to "Yoga",
+                0x16 to "Gymnastics",
+                0x19 to "Freestyle",
+                0x25 to "Skiing",
+                0x19 to "Strength"
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                workouts.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { (sportId, label) ->
+                            OutlinedButton(
+                                onClick = { onStart(sportId) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         }

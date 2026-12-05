@@ -29,6 +29,16 @@ data class HealthUiState(
     val avgSpO2: Float = 0f,
     val isMeasuringHr: Boolean = false,
     val isMeasuringSpo2: Boolean = false,
+    val moodStress: BleManager.MoodStressSync? = null,
+    val isMeasuringMoodStress: Boolean = false,
+    val isBreathingActive: Boolean = false,
+    val breathDurationSec: Int = 60,
+    val breathRemainingSec: Int = 60,
+    val breathPhase: String = "Ready",
+    val breathBeforeHr: Int? = null,
+    val breathAfterHr: Int? = null,
+    val breathLowestHr: Int? = null,
+    val breathImprovementText: String? = null,
     val exportMessage: String? = null
 )
 
@@ -52,6 +62,98 @@ class HealthViewModel @Inject constructor(
         val next = !_uiState.value.isMeasuringSpo2
         _uiState.value = _uiState.value.copy(isMeasuringSpo2 = next)
         bleManager.setSpo2Measurement(next)
+    }
+
+    private var breathJob: kotlinx.coroutines.Job? = null
+
+    fun toggleMoodStressMeasurement() {
+        val next = !_uiState.value.isMeasuringMoodStress
+        bleManager.setMoodStressMeasurement(next)
+    }
+
+    fun syncMoodStress() {
+        bleManager.syncMoodStressToday()
+    }
+
+    fun setBreathDuration(seconds: Int) {
+        if (_uiState.value.isBreathingActive) return
+        _uiState.value = _uiState.value.copy(
+            breathDurationSec = seconds,
+            breathRemainingSec = seconds
+        )
+    }
+
+    fun startBreathSession() {
+        if (_uiState.value.isBreathingActive) return
+        val total = _uiState.value.breathDurationSec
+        val initialHr = _uiState.value.liveHeartRate
+        _uiState.value = _uiState.value.copy(
+            isBreathingActive = true,
+            breathRemainingSec = total,
+            breathPhase = "Inhale",
+            breathBeforeHr = initialHr,
+            breathAfterHr = null,
+            breathLowestHr = initialHr,
+            breathImprovementText = null
+        )
+        bleManager.setHrMeasurement(true)
+        breathJob?.cancel()
+        breathJob = viewModelScope.launch {
+            var remaining = total
+            while (remaining > 0 && _uiState.value.isBreathingActive) {
+                val elapsed = total - remaining
+                val cycle = elapsed % 14 // 4s Inhale, 4s Hold, 6s Exhale
+                val phase = when {
+                    cycle < 4 -> "Inhale (4s)"
+                    cycle < 8 -> "Hold (4s)"
+                    else -> "Exhale (6s)"
+                }
+                val curHr = _uiState.value.liveHeartRate
+                val before = _uiState.value.breathBeforeHr ?: curHr
+                val lowest = listOfNotNull(_uiState.value.breathLowestHr, curHr).minOrNull()
+                _uiState.value = _uiState.value.copy(
+                    breathRemainingSec = remaining,
+                    breathPhase = phase,
+                    breathBeforeHr = before,
+                    breathLowestHr = lowest
+                )
+                kotlinx.coroutines.delay(1000L)
+                remaining--
+            }
+            finishBreathSession()
+        }
+    }
+
+    fun stopBreathSession() {
+        breathJob?.cancel()
+        finishBreathSession()
+    }
+
+    private fun finishBreathSession() {
+        if (!_uiState.value.isBreathingActive) return
+        bleManager.setHrMeasurement(false)
+        val before = _uiState.value.breathBeforeHr
+        val after = _uiState.value.liveHeartRate
+        val lowest = _uiState.value.breathLowestHr
+        val summary = when {
+            before != null && after != null -> {
+                val drop = before - after
+                when {
+                    drop > 0 -> "Improved: -$drop bpm (calmer)"
+                    drop == 0 -> "Steady at $after bpm"
+                    else -> "Heart rate +${-drop} bpm"
+                }
+            }
+            else -> "Session complete (wear watch for HR comparison)"
+        }
+        _uiState.value = _uiState.value.copy(
+            isBreathingActive = false,
+            breathRemainingSec = _uiState.value.breathDurationSec,
+            breathPhase = "Complete",
+            breathAfterHr = after,
+            breathLowestHr = lowest,
+            breathImprovementText = summary
+        )
     }
 
     fun exportHealthData(format: ExportFormat) {
@@ -93,6 +195,16 @@ class HealthViewModel @Inject constructor(
         viewModelScope.launch {
             val (min, max, avg) = repository.getHRStats(24)
             _uiState.value = _uiState.value.copy(minHR = min, maxHR = max, avgHR = avg)
+        }
+        viewModelScope.launch {
+            bleManager.moodStressState.collect { ms ->
+                _uiState.value = _uiState.value.copy(moodStress = ms)
+            }
+        }
+        viewModelScope.launch {
+            bleManager.isMoodStressMeasuring.collect { m ->
+                _uiState.value = _uiState.value.copy(isMeasuringMoodStress = m)
+            }
         }
     }
 }

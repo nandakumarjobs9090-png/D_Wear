@@ -77,6 +77,34 @@ fun HealthScreen(
             )
         }
 
+        // Stress, Fatigue & Mood (0x44)
+        item {
+            StressMoodFatigueCard(
+                moodStress = uiState.moodStress,
+                isMeasuring = uiState.isMeasuringMoodStress,
+                onToggleMeasure = viewModel::toggleMoodStressMeasurement,
+                onSync = viewModel::syncMoodStress
+            )
+        }
+
+        // Guided Breath Training with Heart Rate Comparison
+        item {
+            BreathTrainingCard(
+                isActive = uiState.isBreathingActive,
+                durationSec = uiState.breathDurationSec,
+                remainingSec = uiState.breathRemainingSec,
+                phase = uiState.breathPhase,
+                liveHr = uiState.liveHeartRate,
+                beforeHr = uiState.breathBeforeHr,
+                afterHr = uiState.breathAfterHr,
+                lowestHr = uiState.breathLowestHr,
+                improvementText = uiState.breathImprovementText,
+                onSelectDuration = viewModel::setBreathDuration,
+                onStart = viewModel::startBreathSession,
+                onStop = viewModel::stopBreathSession
+            )
+        }
+
         // On-demand measurements & Export
         item {
             HealthActionsCard(
@@ -373,6 +401,172 @@ private fun HealthActionsCard(
         exportMessage?.let { msg ->
             Spacer(Modifier.height(8.dp))
             Text(msg, style = MaterialTheme.typography.bodySmall, color = TealPrimary)
+        }
+    }
+}
+
+@Composable
+private fun StressMoodFatigueCard(
+    moodStress: com.openwear.ble.BleManager.MoodStressSync?,
+    isMeasuring: Boolean,
+    onToggleMeasure: () -> Unit,
+    onSync: () -> Unit
+) {
+    val moodLabel = when (moodStress?.mood) {
+        0 -> "Negative"
+        1 -> "Neutral"
+        2 -> "Positive"
+        else -> "--"
+    }
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionHeader(title = "Stress, Fatigue & Mood")
+            TextButton(onClick = onSync) { Text("Sync") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = moodStress?.stress?.toString() ?: "--",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = OrangePrimary
+                )
+                Text("Stress", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = moodStress?.fatigue?.toString() ?: "--",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = PurplePrimary
+                )
+                Text("Fatigue", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = moodLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = GreenPrimary
+                )
+                Text("Mood", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onToggleMeasure,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isMeasuring) OrangePrimary else PurplePrimary
+            ),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Text(if (isMeasuring) "Stop Stress/Mood Scan" else "Measure Stress, Fatigue & Mood")
+        }
+    }
+}
+
+@Composable
+private fun BreathTrainingCard(
+    isActive: Boolean,
+    durationSec: Int,
+    remainingSec: Int,
+    phase: String,
+    liveHr: Int?,
+    beforeHr: Int?,
+    afterHr: Int?,
+    lowestHr: Int?,
+    improvementText: String?,
+    onSelectDuration: (Int) -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit
+) {
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        SectionHeader(title = "Breath Training & HR Compare")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Guided 4-4-6 breathing while tracking live heart rate before & after.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+
+        if (!isActive) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(60 to "1 min", 120 to "2 min", 180 to "3 min").forEach { (sec, lbl) ->
+                    FilterChip(
+                        selected = durationSec == sec,
+                        onClick = { onSelectDuration(sec) },
+                        label = { Text(lbl) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = phase,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = CyanStand
+                )
+                Text(
+                    text = "${remainingSec}s remaining • Live HR: ${liveHr ?: "--"} bpm",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        if (beforeHr != null || afterHr != null || improvementText != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${beforeHr ?: "--"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Before BPM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${lowestHr ?: "--"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CyanStand)
+                    Text("Lowest BPM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${afterHr ?: "--"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GreenPrimary)
+                    Text("After BPM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            improvementText?.let { msg ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = BrandBlue
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = if (isActive) onStop else onStart,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isActive) OrangePrimary else CyanStand
+            ),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Text(if (isActive) "Stop Breath Training" else "Start Breath Training")
         }
     }
 }
