@@ -56,9 +56,9 @@ When smartwatch manufacturers discontinue their companion apps or pull them from
 | **Live Telemetry, Stress & Breath** | On-demand Heart Rate, SpO2, **Stress / Fatigue / Mood** (`0x44`), **Guided 4-4-6 Breath Training** with Before/Lowest/After HR comparison, and one-tap **CSV / JSON** health export |
 | **15 Watch Workout Modes** | Start/stop workouts from phone or watch (`0xFD`) with real-time HR, steps, pace & calories: Outdoor Walk, Run, Cycle, Jump Rope, Swimming, Badminton, Table Tennis, Mountaineering, Basketball, Football, Yoga, Gymnastics, Freestyle, Skiing, and Strength |
 | **Apple Fitness / Zepp UI** | Daylight-first dashboard with concentric 3-ring Activity hero (Steps, Move, Distance), 2-column Bento Vitals/Sleep/Weather grid, and tappable Watch Status pill |
-| **Watch Face Studio (`360×360`)** | On-device RGB565 + row-RLE `.bin` compiler with CRC32 verification, curated digital Store presets (*Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical*, *V2 Digital Amber*), 5 animated presets, and **Save PNG** preview export |
-| **Photo & GIF Face Editor** | Turn any photo or animated GIF into a watch face with drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, color filters, clock position, digit font styles, GIF speed, and live widget toggles |
-| **Smart Companion** | Real-time app notification forwarding (`0xC5` UTF-16BE), Find Watch, Find Phone (ringtone + vibration), Alarms, Sedentary & Drink Water reminders, and Do Not Disturb (DND) |
+| **Watch Face Studio (`360×360`)** | Pinned live dial preview, **Store / Animated / Photo & GIF** category tabs + Preset Dropdown, **Recent Watch Faces** strip (tap for 1-click upload, long-press to **Edit** or **Delete**), smart **Upload / Stop / Retry** button, and **Save PNG** export |
+| **Photo & GIF Face Editor** | Compact 3-tab editor (**Crop & Filter \| Clock & Font \| Widgets**) with drag-to-pan, zoom (`1.0×–3.0×`), `90°` rotation, dim & vignette, color filters, clock position, digit font styles, GIF speed, and live widget toggles |
+| **Smart Companion** | Unified Watch Connection & Scan card (Start Scan / Disconnect), auto-hidden Connection Help once paired, real-time app notification forwarding (`0xC5` UTF-16BE), Find Watch, Find Phone, Alarms, Sedentary & Drink Water reminders, and DND |
 | **Diagnostics & OTA** | Real-time BLE GATT packet logger with CSV export and built-in GitHub Releases OTA updater |
 
 ---

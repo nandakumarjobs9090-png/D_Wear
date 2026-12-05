@@ -112,6 +112,9 @@ class BleManager @Inject constructor(
     private val _dialUploadStatus = MutableStateFlow<String?>(null)
     val dialUploadStatus: StateFlow<String?> = _dialUploadStatus.asStateFlow()
 
+    private val _dialUploadFailed = MutableStateFlow(false)
+    val dialUploadFailed: StateFlow<Boolean> = _dialUploadFailed.asStateFlow()
+
     // Per-date hourly steps map so 0xB1/0xB2 hourly records aggregate into daily totals.
     private val hourlyStepsByDate = mutableMapOf<String, MutableMap<Int, Int>>()
     @Volatile private var pendingSleepDate: String? = null
@@ -488,6 +491,7 @@ class BleManager @Inject constructor(
                     when (code) {
                         0x00 -> {
                             _dialUploadProgress.value = 1f
+                            _dialUploadFailed.value = false
                             _dialUploadStatus.value = "Watch face applied!"
                             diagnostic("DIAL UPLOAD COMPLETE")
                         }
@@ -501,7 +505,8 @@ class BleManager @Inject constructor(
                                     )
                                 }
                             }
-                            _dialUploadProgress.value = 0f
+                            _dialUploadProgress.value = null
+                            _dialUploadFailed.value = true
                             _dialUploadStatus.value = when (code) {
                                 0x02 -> "Upload rejected: file too large/invalid (0x02)"
                                 else -> "Upload rejected by watch (code 0x${"%02X".format(code)})"
@@ -1327,16 +1332,46 @@ class BleManager @Inject constructor(
     /**
      * Upload a compiled 360x360 watch face `.bin` to the watch (0x26 prepare/finish on 33F1, 0x27 sections on 34F1).
      */
+    fun cancelWatchFaceUpload() {
+        synchronized(gattQueue) {
+            gattQueue.removeAll { op ->
+                op is BleGattOp.Write && op.data.isNotEmpty() && (
+                    (op.data[0].toInt() and 0xFF) == 0x27 ||
+                    (op.data.size >= 2 && (op.data[0].toInt() and 0xFF) == 0x26 &&
+                        ((op.data[1].toInt() and 0xFF) == 0x02 || (op.data[1].toInt() and 0xFF) == 0x03))
+                )
+            }
+            val current = activeOp as? BleGattOp.Write
+            if (current != null && current.data.isNotEmpty() &&
+                ((current.data[0].toInt() and 0xFF) == 0x27 || (current.data[0].toInt() and 0xFF) == 0x26)
+            ) {
+                waitingForStreamEnd = false
+                activeOp = null
+            }
+        }
+        _dialUploadProgress.value = null
+        _dialUploadFailed.value = true
+        _dialUploadStatus.value = "Upload stopped"
+        diagnostic("DIAL UPLOAD CANCELLED BY USER")
+        bluetoothGatt?.let { drainGattQueue(it) }
+    }
+
     fun uploadWatchFace(data: ByteArray) {
         val gatt = bluetoothGatt ?: run {
+            _dialUploadProgress.value = null
+            _dialUploadFailed.value = true
             _dialUploadStatus.value = "Watch not connected"
             return
         }
         if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) == null) {
+            _dialUploadProgress.value = null
+            _dialUploadFailed.value = true
             _dialUploadStatus.value = "Talk Go dial service not found"
             return
         }
         if (data.size > 1_048_576) {
+            _dialUploadProgress.value = null
+            _dialUploadFailed.value = true
             _dialUploadStatus.value = "Watch face too large (${data.size / 1024} KB > 1024 KB max)"
             diagnostic("DIAL UPLOAD ABORTED: ${data.size} bytes exceeds 1048576 byte limit")
             return
@@ -1345,6 +1380,7 @@ class BleManager @Inject constructor(
         val chunkSize = 241
         val flashBlock = 4096
         val totalSections = (data.size + chunkSize - 1) / chunkSize
+        _dialUploadFailed.value = false
         _dialUploadProgress.value = 0f
         _dialUploadStatus.value = "Preparing watch (${data.size / 1024} KB)..."
         diagnostic("DIAL UPLOAD START: ${data.size} bytes in $totalSections sections")

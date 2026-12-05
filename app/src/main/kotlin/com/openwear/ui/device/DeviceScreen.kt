@@ -84,21 +84,13 @@ fun DeviceScreen(
             }
         }
 
-        // Current connection status
+        // Merged Watch Connection & Scan Card
         item {
-            ConnectedDeviceCard(
+            WatchConnectionCard(
                 state = uiState.connectionState,
                 deviceName = uiState.connectedDeviceName,
                 battery = uiState.batteryLevel,
-                onDisconnect = { viewModel.disconnect() }
-            )
-        }
-
-        // Scan controls
-        item {
-            ScanControlCard(
                 isScanning = uiState.isScanning,
-                isConnected = uiState.connectionState is BleConnectionState.Connected,
                 hasPermission = blePermissions.allPermissionsGranted,
                 onScanStart = {
                     if (blePermissions.allPermissionsGranted) {
@@ -113,7 +105,8 @@ fun DeviceScreen(
                         blePermissions.launchMultiplePermissionRequest()
                     }
                 },
-                onScanStop = { viewModel.stopScan() }
+                onScanStop = { viewModel.stopScan() },
+                onDisconnect = { viewModel.disconnect() }
             )
         }
 
@@ -137,7 +130,7 @@ fun DeviceScreen(
             }
         }
 
-        // Device info & Quick Actions
+        // Quick Actions (when connected)
         if (uiState.connectionState is BleConnectionState.Connected) {
             item {
                 WatchQuickActionsCard(
@@ -146,6 +139,20 @@ fun DeviceScreen(
                     onTestAlert = { viewModel.sendTestNotification() }
                 )
             }
+        }
+
+        // Watch Faces Studio
+        item {
+            WatchFacesCard(onOpenWatchFaces = onNavigateToWatchFaces)
+        }
+
+        // Connection Help (hidden once watch is connected)
+        if (uiState.connectionState !is BleConnectionState.Connected) {
+            item { BleHelpCard() }
+        }
+
+        // Device Info & Developer Tools pushed to bottom
+        if (uiState.connectionState is BleConnectionState.Connected) {
             item {
                 DeviceInfoCard(
                     name = uiState.connectedDeviceName ?: "DIZO Watch R",
@@ -154,106 +161,24 @@ fun DeviceScreen(
                 )
             }
         }
-
-        // Developer debug tools card
-        item {
-            WatchFacesCard(onOpenWatchFaces = onNavigateToWatchFaces)
-        }
         item {
             DeveloperToolsCard(onOpenDebug = onNavigateToDebug)
         }
-
-        // Help
-        item { BleHelpCard() }
     }
 }
 
 @Composable
-private fun ConnectedDeviceCard(
+private fun WatchConnectionCard(
     state: BleConnectionState,
     deviceName: String?,
     battery: Int?,
-    onDisconnect: () -> Unit
-) {
-    StatCard(modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (state is BleConnectionState.Connected) TealPrimary.copy(alpha = 0.15f)
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Watch,
-                        null,
-                        tint = if (state is BleConnectionState.Connected) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = when (state) {
-                            is BleConnectionState.Connected -> deviceName ?: "Connected Watch"
-                            is BleConnectionState.Connecting -> "Connecting..."
-                            is BleConnectionState.Scanning -> "Scanning..."
-                            else -> "No device connected"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    ConnectionBadge(isConnected = state is BleConnectionState.Connected)
-                }
-            }
-            if (state is BleConnectionState.Connected) {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    battery?.let {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(
-                                imageVector = when {
-                                    it >= 75 -> Icons.Default.BatteryFull
-                                    it >= 50 -> Icons.Default.Battery5Bar
-                                    it >= 25 -> Icons.Default.Battery3Bar
-                                    else -> Icons.Default.Battery1Bar
-                                },
-                                contentDescription = null,
-                                tint = when { it >= 50 -> GreenPrimary; it >= 25 -> OrangePrimary; else -> CoralPrimary },
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text("$it%", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    TextButton(onClick = onDisconnect, contentPadding = PaddingValues(4.dp)) {
-                        Text("Disconnect", style = MaterialTheme.typography.labelSmall, color = CoralPrimary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScanControlCard(
     isScanning: Boolean,
-    isConnected: Boolean,
     hasPermission: Boolean,
     onScanStart: () -> Unit,
-    onScanStop: () -> Unit
+    onScanStop: () -> Unit,
+    onDisconnect: () -> Unit
 ) {
+    val isConnected = state is BleConnectionState.Connected
     val infiniteTransition = rememberInfiniteTransition(label = "scan")
     val rotation by infiniteTransition.animateFloat(
         initialValue = 0f, targetValue = 360f,
@@ -261,47 +186,93 @@ private fun ScanControlCard(
         label = "scan_rotation"
     )
 
-    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.height(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isScanning) TealPrimary.copy(alpha = 0.15f)
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    .clickable(enabled = !isConnected) { if (isScanning) onScanStop() else onScanStart() },
-                contentAlignment = Alignment.Center
+    StatCard(modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isScanning) Icons.AutoMirrored.Filled.BluetoothSearching else Icons.Default.Bluetooth,
-                    contentDescription = null,
-                    tint = if (isScanning) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .then(if (isScanning) Modifier.rotate(rotation) else Modifier)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isConnected -> TealPrimary.copy(alpha = 0.15f)
+                                    isScanning -> TealPrimary.copy(alpha = 0.12f)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isConnected -> Icons.Default.Watch
+                                isScanning -> Icons.AutoMirrored.Filled.BluetoothSearching
+                                else -> Icons.Default.Watch
+                            },
+                            contentDescription = null,
+                            tint = if (isConnected || isScanning) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .then(if (!isConnected && isScanning) Modifier.rotate(rotation) else Modifier)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = when (state) {
+                                is BleConnectionState.Connected -> deviceName ?: "Connected Watch"
+                                is BleConnectionState.Connecting -> "Connecting..."
+                                is BleConnectionState.Scanning -> "Scanning for watches..."
+                                else -> "No device connected"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        ConnectionBadge(isConnected = isConnected)
+                    }
+                }
+                if (isConnected) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        battery?.let {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(
+                                    imageVector = when {
+                                        it >= 75 -> Icons.Default.BatteryFull
+                                        it >= 50 -> Icons.Default.Battery5Bar
+                                        it >= 25 -> Icons.Default.Battery3Bar
+                                        else -> Icons.Default.Battery1Bar
+                                    },
+                                    contentDescription = null,
+                                    tint = when { it >= 50 -> GreenPrimary; it >= 25 -> OrangePrimary; else -> CoralPrimary },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text("$it%", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        TextButton(
+                            onClick = onDisconnect,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Disconnect", style = MaterialTheme.typography.labelMedium, color = CoralPrimary)
+                        }
+                    }
+                }
             }
-
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = when {
-                    isConnected -> "Already Connected"
-                    isScanning -> "Scanning for devices..."
-                    !hasPermission -> "Tap to grant Bluetooth permission"
-                    else -> "Tap to scan for watches"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
 
             if (!isConnected) {
                 Button(
                     onClick = { if (isScanning) onScanStop() else onScanStart() },
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isScanning) CoralPrimary else TealPrimary
                     ),
@@ -313,10 +284,15 @@ private fun ScanControlCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isScanning) "Stop Scan" else "Start Scan")
+                    Text(
+                        when {
+                            isScanning -> "Stop Scan"
+                            !hasPermission -> "Grant Bluetooth & Start Scan"
+                            else -> "Start Scan"
+                        }
+                    )
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

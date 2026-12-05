@@ -3,6 +3,7 @@ package com.openwear.viewmodel
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Path
@@ -15,7 +16,10 @@ import java.io.FileOutputStream
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleManager
+import com.openwear.ble.ClockPosition
+import com.openwear.ble.DigitFontStyle
 import com.openwear.ble.PhotoEditorConfig
+import com.openwear.ble.PhotoFilterMode
 import com.openwear.ble.WatchFaceBuilder
 import com.openwear.ble.WatchFaceLayout
 import com.openwear.ble.WatchFaceStyle
@@ -26,7 +30,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import javax.inject.Inject
+
+data class SavedWatchFace(
+    val id: String,
+    val name: String,
+    val style: WatchFaceStyle,
+    val layout: WatchFaceLayout,
+    val accentColor: Int,
+    val gifDelayMs: Int,
+    val photoConfig: PhotoEditorConfig,
+    val isPhotoOrGif: Boolean,
+    val timestamp: Long,
+    val previewBitmap: Bitmap?
+)
 
 data class WatchFaceUiState(
     val selectedStyle: WatchFaceStyle = WatchFaceStyle.METAL_157_CYAN,
@@ -37,7 +56,8 @@ data class WatchFaceUiState(
     val isMultiFramePhoto: Boolean = false,
     val previewFrames: List<Bitmap> = emptyList(),
     val isBuilding: Boolean = false,
-    val saveStatus: String? = null
+    val saveStatus: String? = null,
+    val savedFaces: List<SavedWatchFace> = emptyList()
 )
 
 @HiltViewModel
@@ -51,11 +71,20 @@ class WatchFaceViewModel @Inject constructor(
 
     val uploadProgress: StateFlow<Float?> = bleManager.dialUploadProgress
     val uploadStatus: StateFlow<String?> = bleManager.dialUploadStatus
+    val uploadFailed: StateFlow<Boolean> = bleManager.dialUploadFailed
 
     private var customFrames: List<Bitmap> = emptyList()
 
+    private val watchfacesDir: File
+        get() = File(context.filesDir, "watchfaces").apply { mkdirs() }
+
     init {
         refreshPreview()
+        loadSavedFaces()
+    }
+
+    fun cancelUpload() {
+        bleManager.cancelWatchFaceUpload()
     }
 
     fun selectStyle(style: WatchFaceStyle) {
@@ -165,7 +194,169 @@ class WatchFaceViewModel @Inject constructor(
                 }
             }
             _uiState.value = _uiState.value.copy(isBuilding = false)
+            saveUploadedFaceToHistory(st, bin)
             bleManager.uploadWatchFace(bin)
+        }
+    }
+
+    fun uploadSavedFace(face: SavedWatchFace) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val binFile = File(File(watchfacesDir, face.id), "dial.bin")
+            if (binFile.exists()) {
+                val bin = binFile.readBytes()
+                bleManager.uploadWatchFace(bin)
+            }
+        }
+    }
+
+    fun editSavedFace(face: SavedWatchFace, onLoaded: (isPhotoOrGif: Boolean) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = File(watchfacesDir, face.id)
+            val loadedFrames = if (face.isPhotoOrGif) {
+                dir.listFiles { f -> f.name.startsWith("frame_") && f.name.endsWith(".png") }
+                    ?.sortedBy { it.name }
+                    ?.mapNotNull { BitmapFactory.decodeFile(it.absolutePath) }
+                    ?: emptyList()
+            } else {
+                emptyList()
+            }
+            customFrames = loadedFrames
+            _uiState.value = _uiState.value.copy(
+                selectedStyle = face.style,
+                selectedLayout = face.layout,
+                accentColor = face.accentColor,
+                gifDelayMs = face.gifDelayMs,
+                photoConfig = face.photoConfig,
+                isMultiFramePhoto = loadedFrames.size > 1,
+                saveStatus = "Loaded '${face.name}' for editing"
+            )
+            refreshPreview()
+            withContext(Dispatchers.Main) {
+                onLoaded(face.isPhotoOrGif || face.style == WatchFaceStyle.PHOTO)
+            }
+        }
+    }
+
+    fun deleteSavedFace(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            File(watchfacesDir, id).deleteRecursively()
+            loadSavedFacesSync()
+        }
+    }
+
+    private fun loadSavedFaces() {
+        viewModelScope.launch(Dispatchers.IO) {
+            loadSavedFacesSync()
+        }
+    }
+
+    private fun loadSavedFacesSync() {
+        val list = watchfacesDir.listFiles()?.filter { it.isDirectory }?.mapNotNull { dir ->
+            runCatching {
+                val metaFile = File(dir, "meta.json")
+                val binFile = File(dir, "dial.bin")
+                if (!metaFile.exists() || !binFile.exists()) return@runCatching null
+                val json = JSONObject(metaFile.readText())
+                val style = WatchFaceStyle.entries.find { it.name == json.optString("style") }
+                    ?: WatchFaceStyle.METAL_157_CYAN
+                val layout = WatchFaceLayout.entries.find { it.name == json.optString("layout") }
+                    ?: style.defaultLayout
+                val pc = PhotoEditorConfig(
+                    panX = json.optDouble("panX", 0.0).toFloat(),
+                    panY = json.optDouble("panY", 0.0).toFloat(),
+                    zoom = json.optDouble("zoom", 1.0).toFloat(),
+                    rotationDeg = json.optInt("rotationDeg", 0),
+                    dimPercent = json.optInt("dimPercent", 15),
+                    vignette = json.optBoolean("vignette", true),
+                    filter = PhotoFilterMode.entries.find { it.name == json.optString("filter") } ?: PhotoFilterMode.ORIGINAL,
+                    clockPosition = ClockPosition.entries.find { it.name == json.optString("clockPosition") } ?: ClockPosition.TOP,
+                    fontStyle = DigitFontStyle.entries.find { it.name == json.optString("fontStyle") } ?: DigitFontStyle.BOLD,
+                    showDate = json.optBoolean("showDate", true),
+                    showSteps = json.optBoolean("showSteps", true),
+                    showHeart = json.optBoolean("showHeart", false),
+                    showBattery = json.optBoolean("showBattery", true),
+                    showTicks = json.optBoolean("showTicks", false)
+                )
+                val previewFile = File(dir, "preview.png")
+                val preview = if (previewFile.exists()) BitmapFactory.decodeFile(previewFile.absolutePath) else null
+                SavedWatchFace(
+                    id = dir.name,
+                    name = json.optString("name", style.label),
+                    style = style,
+                    layout = layout,
+                    accentColor = json.optInt("accentColor", AndroidColor.parseColor("#00BFA5")),
+                    gifDelayMs = json.optInt("gifDelayMs", 150),
+                    photoConfig = pc,
+                    isPhotoOrGif = json.optBoolean("isPhotoOrGif", false),
+                    timestamp = json.optLong("timestamp", dir.lastModified()),
+                    previewBitmap = preview
+                )
+            }.getOrNull()
+        }?.sortedByDescending { it.timestamp } ?: emptyList()
+
+        _uiState.value = _uiState.value.copy(savedFaces = list)
+    }
+
+    private fun saveUploadedFaceToHistory(st: WatchFaceUiState, bin: ByteArray) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val id = "wf_$now"
+            val dir = File(watchfacesDir, id).apply { mkdirs() }
+            File(dir, "dial.bin").writeBytes(bin)
+
+            st.previewFrames.firstOrNull()?.let { bmp ->
+                FileOutputStream(File(dir, "preview.png")).use { os ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 90, os)
+                }
+            }
+
+            val isPhoto = st.selectedStyle == WatchFaceStyle.PHOTO && customFrames.isNotEmpty()
+            if (isPhoto) {
+                customFrames.forEachIndexed { idx, frame ->
+                    FileOutputStream(File(dir, "frame_${"%02d".format(idx)}.png")).use { os ->
+                        frame.compress(Bitmap.CompressFormat.PNG, 95, os)
+                    }
+                }
+            }
+
+            val displayName = when {
+                isPhoto && customFrames.size > 1 -> "GIF (${customFrames.size}f)"
+                isPhoto -> "Photo"
+                else -> st.selectedStyle.label
+            }
+            val pc = st.photoConfig
+            val meta = JSONObject().apply {
+                put("name", displayName)
+                put("style", st.selectedStyle.name)
+                put("layout", st.selectedLayout.name)
+                put("accentColor", st.accentColor)
+                put("gifDelayMs", st.gifDelayMs)
+                put("isPhotoOrGif", isPhoto)
+                put("timestamp", now)
+                put("panX", pc.panX.toDouble())
+                put("panY", pc.panY.toDouble())
+                put("zoom", pc.zoom.toDouble())
+                put("rotationDeg", pc.rotationDeg)
+                put("dimPercent", pc.dimPercent)
+                put("vignette", pc.vignette)
+                put("filter", pc.filter.name)
+                put("clockPosition", pc.clockPosition.name)
+                put("fontStyle", pc.fontStyle.name)
+                put("showDate", pc.showDate)
+                put("showSteps", pc.showSteps)
+                put("showHeart", pc.showHeart)
+                put("showBattery", pc.showBattery)
+                put("showTicks", pc.showTicks)
+            }
+            File(dir, "meta.json").writeText(meta.toString())
+
+            // Keep most recent 20 saved watch faces
+            watchfacesDir.listFiles()?.filter { it.isDirectory }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(20)
+                ?.forEach { it.deleteRecursively() }
+
+            loadSavedFacesSync()
         }
     }
 
