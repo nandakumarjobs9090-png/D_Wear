@@ -1115,9 +1115,9 @@ class BleManager @Inject constructor(
         val started = when (next) {
             is BleGattOp.Read -> gatt.readCharacteristic(characteristic)
             is BleGattOp.Write -> {
-                val writeType = if (next.charUuid.equals(DizoUuids.CHAR_TALKGO_DATA_WRITE, ignoreCase = true) &&
-                    (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-                ) {
+                val hasDefault = (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+                val hasNoResp = (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                val writeType = if ((next.charUuid.equals(DizoUuids.CHAR_TALKGO_DATA_WRITE, ignoreCase = true) || !hasDefault) && hasNoResp) {
                     BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
                 } else {
                     BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT

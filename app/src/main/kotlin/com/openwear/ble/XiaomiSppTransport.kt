@@ -97,6 +97,8 @@ class XiaomiSppTransport(
                 while (isActive) {
                     val n = input.read(buf)
                     if (n <= 0) break
+                    val chunkHex = (0 until n).joinToString(" ") { "%02X".format(buf[it]) }
+                    log("SPP RAW RX ($n B): $chunkHex")
                     for (i in 0 until n) acc.add(buf[i])
                     parseAccumulatedFrames(acc)
                 }
@@ -162,19 +164,30 @@ class XiaomiSppTransport(
 
     private fun sendSppFrame(channelFlags: Byte, opCode: Byte, payload: ByteArray) {
         val os = outputStream ?: return
-        val len = payload.size
-        val frame = ByteArray(8 + len)
+        // Strip 2-byte BLE framing prefix if present so SppPacket carries pure protobuf payload
+        val body = if (payload.size >= 2 && payload[0] == 0x00.toByte() && (payload[1] == 0x00.toByte() || payload[1] == 0x01.toByte())) {
+            payload.copyOfRange(2, payload.size)
+        } else {
+            payload
+        }
+        val dataLen = body.size + 3 // opCodeSN (1) + dataType (1) + body + tail (1)
+        val frame = ByteArray(8 + dataLen)
         System.arraycopy(MAGIC, 0, frame, 0, 4)
         frame[4] = channelFlags
-        frame[5] = (len and 0xFF).toByte()
-        frame[6] = ((len shr 8) and 0xFF).toByte()
+        frame[5] = (dataLen and 0xFF).toByte()
+        frame[6] = ((dataLen shr 8) and 0xFF).toByte()
         frame[7] = opCode
-        System.arraycopy(payload, 0, frame, 8, len)
+        frame[8] = txSn
+        frame[9] = 0x02 // dataType = 2 (Protobuf)
+        System.arraycopy(body, 0, frame, 10, body.size)
+        var xor: Int = 0
+        for (i in 4 until frame.size - 1) xor = xor xor (frame[i].toInt() and 0xFF)
+        frame[frame.size - 1] = (xor and 0xFF).toByte()
         txSn++
         runCatching {
             os.write(frame)
             os.flush()
-            log("SPP TX [BADCFE01] len=$len op=${"%02X".format(opCode)}")
+            log("SPP TX [BADCFE01] dataLen=$dataLen body=${body.size} op=${"%02X".format(opCode)}")
         }.onFailure { e ->
             log("SPP TX ERROR: ${e.message}")
         }
