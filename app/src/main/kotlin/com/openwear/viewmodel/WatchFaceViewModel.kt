@@ -36,7 +36,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+
+data class RemoteWatchFace(
+    val id: String,
+    val name: String,
+    val sizeBytes: Int,
+    val fields: String,
+    val previewUrl: String,
+    val binUrl: String
+)
 
 data class SavedWatchFace(
     val id: String,
@@ -67,7 +79,13 @@ data class WatchFaceUiState(
     val savedFaces: List<SavedWatchFace> = emptyList(),
     val dayFaceId: String? = null,
     val nightFaceId: String? = null,
-    val autoDayNightEnabled: Boolean = false
+    val autoDayNightEnabled: Boolean = false,
+    val remoteFaces: List<RemoteWatchFace> = emptyList(),
+    val remoteThumbnails: Map<String, Bitmap> = emptyMap(),
+    val remoteLoading: Boolean = false,
+    val remoteError: String? = null,
+    val selectedRemoteFace: RemoteWatchFace? = null,
+    val remotePreviewBitmap: Bitmap? = null
 )
 
 @HiltViewModel
@@ -85,6 +103,12 @@ class WatchFaceViewModel @Inject constructor(
     val uploadFailed: StateFlow<Boolean> = bleManager.dialUploadFailed
 
     private var customFrames: List<Bitmap> = emptyList()
+    private val remoteThumbCache = ConcurrentHashMap<String, Bitmap>()
+
+    companion object {
+        private const val REMOTE_BASE_URL =
+            "https://raw.githubusercontent.com/nandakumarjobs9090-png/D_Wear_Faces/main"
+    }
 
     private val watchfacesDir: File
         get() = File(context.filesDir, "watchfaces").apply { mkdirs() }
@@ -528,6 +552,144 @@ class WatchFaceViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(saveStatus = "Save failed: ${e.message}")
             }
+        }
+    }
+
+    fun loadRemoteCatalog(forceRefresh: Boolean = false) {
+        val current = _uiState.value
+        if (!forceRefresh && (current.remoteLoading || current.remoteFaces.isNotEmpty())) return
+        _uiState.value = current.copy(remoteLoading = true, remoteError = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val jsonBytes = fetchRemoteBytes("$REMOTE_BASE_URL/catalog.json")
+                val root = JSONObject(String(jsonBytes, Charsets.UTF_8))
+                val arr = root.getJSONArray("faces")
+                val faces = buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.getString("id")
+                        add(
+                            RemoteWatchFace(
+                                id = id,
+                                name = o.optString("name", "Digital $id"),
+                                sizeBytes = o.optInt("sizeBytes", 0),
+                                fields = o.optString("fields", "HR,MIN"),
+                                previewUrl = "$REMOTE_BASE_URL/${o.getString("preview")}",
+                                binUrl = "$REMOTE_BASE_URL/${o.getString("bin")}"
+                            )
+                        )
+                    }
+                }
+                val first = faces.firstOrNull()
+                _uiState.value = _uiState.value.copy(
+                    remoteFaces = faces,
+                    remoteLoading = false,
+                    selectedRemoteFace = _uiState.value.selectedRemoteFace ?: first
+                )
+                faces.forEach { face ->
+                    launch(Dispatchers.IO) {
+                        val bmp = loadOrFetchRemotePreview(face)
+                        if (bmp != null) {
+                            remoteThumbCache[face.id] = bmp
+                            val selectedId = _uiState.value.selectedRemoteFace?.id
+                            _uiState.value = _uiState.value.copy(
+                                remoteThumbnails = remoteThumbCache.toMap(),
+                                remotePreviewBitmap = if (selectedId == face.id) bmp else _uiState.value.remotePreviewBitmap,
+                                estimatedBinKb = if (selectedId == face.id) face.sizeBytes / 1024 else _uiState.value.estimatedBinKb
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    remoteLoading = false,
+                    remoteError = "Failed to load catalog: ${e.message ?: "Network error"}"
+                )
+            }
+        }
+    }
+
+    fun selectRemoteFace(face: RemoteWatchFace) {
+        val cached = remoteThumbCache[face.id]
+        _uiState.value = _uiState.value.copy(
+            selectedRemoteFace = face,
+            remotePreviewBitmap = cached,
+            estimatedBinKb = face.sizeBytes / 1024
+        )
+        if (cached == null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val bmp = loadOrFetchRemotePreview(face)
+                if (bmp != null) {
+                    remoteThumbCache[face.id] = bmp
+                    if (_uiState.value.selectedRemoteFace?.id == face.id) {
+                        _uiState.value = _uiState.value.copy(
+                            remoteThumbnails = remoteThumbCache.toMap(),
+                            remotePreviewBitmap = bmp
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun uploadRemoteFace(face: RemoteWatchFace) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.value = _uiState.value.copy(isBuilding = true, saveStatus = "Downloading ${face.name}...")
+            try {
+                val cacheDir = File(context.cacheDir, "remote_dials").apply { mkdirs() }
+                val cachedBin = File(cacheDir, "${face.id}.bin")
+                val bin = if (cachedBin.exists() && cachedBin.length() > 1024L) {
+                    cachedBin.readBytes()
+                } else {
+                    val downloaded = fetchRemoteBytes(face.binUrl)
+                    cachedBin.writeBytes(downloaded)
+                    downloaded
+                }
+                _uiState.value = _uiState.value.copy(
+                    isBuilding = false,
+                    estimatedBinKb = bin.size / 1024,
+                    saveStatus = null
+                )
+                // Store faces are NOT saved to Recent Watch Faces (only Photo/GIF faces are saved there).
+                bleManager.uploadWatchFace(bin)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isBuilding = false,
+                    saveStatus = "Download failed: ${e.message ?: "Network error"}"
+                )
+            }
+        }
+    }
+
+    private fun loadOrFetchRemotePreview(face: RemoteWatchFace): Bitmap? {
+        return try {
+            val cacheDir = File(context.cacheDir, "remote_previews").apply { mkdirs() }
+            val file = File(cacheDir, "${face.id}.png")
+            val bytes = if (file.exists() && file.length() > 0L) {
+                file.readBytes()
+            } else {
+                val downloaded = fetchRemoteBytes(face.previewUrl)
+                file.writeBytes(downloaded)
+                downloaded
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchRemoteBytes(urlStr: String): ByteArray {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
         }
     }
 }

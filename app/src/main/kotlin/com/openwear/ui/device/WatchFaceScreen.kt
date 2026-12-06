@@ -57,8 +57,9 @@ import kotlinx.coroutines.delay
 
 private enum class StudioCategory(val label: String) {
     STORE("Store"),
+    ONLINE("Online"),
     ANIMATED("Animated"),
-    PHOTO_GIF("Photo & GIF")
+    PHOTO_GIF("Photo")
 }
 
 private enum class PhotoEditorTab(val label: String) {
@@ -181,7 +182,11 @@ fun WatchFaceScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                val bmp = uiState.previewFrames.getOrNull(frameIdx)
+                val bmp = if (selectedCategory == StudioCategory.ONLINE) {
+                    uiState.remotePreviewBitmap
+                } else {
+                    uiState.previewFrames.getOrNull(frameIdx)
+                }
                 if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
@@ -191,7 +196,7 @@ fun WatchFaceScreen(
                     )
                 } else {
                     Text(
-                        "Pick a photo or preset",
+                        if (selectedCategory == StudioCategory.ONLINE) "Loading preview..." else "Pick a photo or preset",
                         color = Color.White.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -259,6 +264,9 @@ fun WatchFaceScreen(
                                             if (uiState.selectedStyle.isAnimated || uiState.selectedStyle == WatchFaceStyle.PHOTO) {
                                                 viewModel.selectStyle(WatchFaceStyle.METAL_157_CYAN)
                                             }
+                                        }
+                                        StudioCategory.ONLINE -> {
+                                            viewModel.loadRemoteCatalog()
                                         }
                                         StudioCategory.ANIMATED -> {
                                             if (!uiState.selectedStyle.isAnimated) {
@@ -336,6 +344,122 @@ fun WatchFaceScreen(
                                             onClick = { viewModel.selectLayout(layout) },
                                             label = { Text(layout.label, maxLines = 1) },
                                             modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        StudioCategory.ONLINE -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "GitHub Digital Faces (${uiState.remoteFaces.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = { viewModel.loadRemoteCatalog(forceRefresh = true) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh Online Faces", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            when {
+                                uiState.remoteLoading -> {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "Loading watch faces from GitHub...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                uiState.remoteError != null -> {
+                                    Text(
+                                        uiState.remoteError ?: "Network error",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CoralPrimary
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    OutlinedButton(onClick = { viewModel.loadRemoteCatalog(forceRefresh = true) }) {
+                                        Text("Retry")
+                                    }
+                                }
+                                uiState.remoteFaces.isEmpty() -> {
+                                    Text(
+                                        "No online watch faces found.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                else -> {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(uiState.remoteFaces, key = { it.id }) { face ->
+                                            val isSelected = uiState.selectedRemoteFace?.id == face.id
+                                            val thumb = uiState.remoteThumbnails[face.id]
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .width(84.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(
+                                                        if (isSelected) TealPrimary.copy(alpha = 0.14f)
+                                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                                    )
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 1.dp,
+                                                        color = if (isSelected) TealPrimary else Color.Transparent,
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
+                                                    .clickable { viewModel.selectRemoteFace(face) }
+                                                    .padding(6.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(64.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color.Black),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (thumb != null) {
+                                                        Image(
+                                                            bitmap = thumb.asImageBitmap(),
+                                                            contentDescription = face.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(20.dp),
+                                                            strokeWidth = 2.dp
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    face.name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    uiState.selectedRemoteFace?.let { sel ->
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            "${sel.name} • ${sel.sizeBytes / 1024} KB • ${sel.fields}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -509,30 +633,32 @@ fun WatchFaceScreen(
                 }
             }
 
-            // Accent Color
-            item {
-                StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Accent Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            accentOptions.forEach { c ->
-                                val selected = uiState.accentColor == c
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(c))
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) TealPrimary else Color.Gray,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { viewModel.selectAccentColor(c) }
-                                )
+            // Accent Color (not used for pre-rendered Online dials)
+            if (selectedCategory != StudioCategory.ONLINE) {
+                item {
+                    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Accent Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                accentOptions.forEach { c ->
+                                    val selected = uiState.accentColor == c
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(c))
+                                            .border(
+                                                width = if (selected) 3.dp else 1.dp,
+                                                color = if (selected) TealPrimary else Color.Gray,
+                                                shape = CircleShape
+                                            )
+                                            .clickable { viewModel.selectAccentColor(c) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -557,10 +683,15 @@ fun WatchFaceScreen(
                 ) {
                     Button(
                         onClick = {
-                            if (isUploading) viewModel.cancelUpload()
-                            else viewModel.uploadToWatch()
+                            when {
+                                isUploading -> viewModel.cancelUpload()
+                                selectedCategory == StudioCategory.ONLINE ->
+                                    uiState.selectedRemoteFace?.let { viewModel.uploadRemoteFace(it) }
+                                else -> viewModel.uploadToWatch()
+                            }
                         },
-                        enabled = !uiState.isBuilding,
+                        enabled = !uiState.isBuilding &&
+                            (selectedCategory != StudioCategory.ONLINE || uiState.selectedRemoteFace != null),
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = when {
@@ -592,7 +723,7 @@ fun WatchFaceScreen(
                     }
                     OutlinedButton(
                         onClick = { viewModel.savePreviewImage(frameIdx) },
-                        enabled = uiState.previewFrames.isNotEmpty(),
+                        enabled = selectedCategory != StudioCategory.ONLINE && uiState.previewFrames.isNotEmpty(),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text("Save PNG")
