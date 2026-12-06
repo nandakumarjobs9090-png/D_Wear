@@ -638,7 +638,7 @@ class WatchFaceViewModel @Inject constructor(
             try {
                 val cacheDir = File(context.cacheDir, "remote_dials").apply { mkdirs() }
                 val cachedBin = File(cacheDir, "${face.id}.bin")
-                val bin = if (cachedBin.exists() && cachedBin.length() > 1024L) {
+                val bin = if (cachedBin.exists() && cachedBin.length() == face.sizeBytes.toLong() && face.sizeBytes > 0) {
                     cachedBin.readBytes()
                 } else {
                     val downloaded = fetchRemoteBytes(face.binUrl)
