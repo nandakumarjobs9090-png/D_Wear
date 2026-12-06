@@ -93,6 +93,18 @@ object DizoUuids {
 }
 
 /**
+ * Known Xiaomi / Redmi Watch 3 Active (M2235W1) BLE UUIDs
+ */
+object XiaomiUuids {
+    const val SERVICE_FE95 = "0000fe95-0000-1000-8000-00805f9b34fb"
+    const val CHAR_READ_NOTIFY = "00000051-0000-1000-8000-00805f9b34fb"
+    const val CHAR_WRITE = "00000052-0000-1000-8000-00805f9b34fb"
+    const val SERVICE_DEVICE_INFO = "0000180a-0000-1000-8000-00805f9b34fb"
+    const val CHAR_FIRMWARE_REV = "00002a26-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MODEL_NUM = "00002a24-0000-1000-8000-00805f9b34fb"
+}
+
+/**
  * Aggregated daily steps decoded from 0xB1 / 0xB2 hourly records.
  */
 data class DailyStepsSync(

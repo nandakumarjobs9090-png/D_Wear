@@ -170,6 +170,7 @@ No account, no ads, no tracking, and no D Wear servers. Your health data lives i
 | Device | Verified firmware | Display | Status |
 |---|---|---|---|
 | **DIZO Watch R Talk Go** | `RH304V001797` | `360×360` AMOLED (`1 MiB` dial limit) | Fully supported |
+| **Redmi Watch 3 Active** | `M2235W1` (`0xFE95` Protobuf) | `240×280` LCD | Experimental (32-char Auth Key + HMAC/AES-CCM + Time + Notifications) |
 
 ---
 

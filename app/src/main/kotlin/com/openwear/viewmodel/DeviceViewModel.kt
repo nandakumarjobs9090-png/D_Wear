@@ -41,7 +41,9 @@ data class DeviceUiState(
     val drinkWaterEnabled: Boolean = false,
     val notifyFilterEnabled: Boolean = false,
     val allowedNotifyPackages: Set<String> = emptySet(),
-    val installedNotifyApps: List<NotifyAppInfo> = emptyList()
+    val installedNotifyApps: List<NotifyAppInfo> = emptyList(),
+    val xiaomiAuthKey: String = "",
+    val xiaomiAuthStatus: String? = null
 )
 
 @HiltViewModel
@@ -115,6 +117,12 @@ class DeviceViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settings.allowedNotifyPackages.collect { v -> _uiState.value = _uiState.value.copy(allowedNotifyPackages = v) }
+        }
+        viewModelScope.launch {
+            settings.xiaomiAuthKey.collect { v -> _uiState.value = _uiState.value.copy(xiaomiAuthKey = v) }
+        }
+        viewModelScope.launch {
+            bleManager.xiaomiAuthStatus.collect { v -> _uiState.value = _uiState.value.copy(xiaomiAuthStatus = v) }
         }
         loadInstalledApps()
     }
@@ -232,5 +240,13 @@ class DeviceViewModel @Inject constructor(
 
     fun toggleAllowedNotifyPackage(pkg: String) {
         settings.toggleAllowedNotifyPackage(pkg)
+    }
+
+    fun setXiaomiAuthKey(hex: String) {
+        settings.setXiaomiAuthKey(hex)
+    }
+
+    fun authenticateXiaomi() {
+        bleManager.authenticateXiaomi()
     }
 }
