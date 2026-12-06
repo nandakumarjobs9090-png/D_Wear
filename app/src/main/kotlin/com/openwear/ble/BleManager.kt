@@ -1395,18 +1395,13 @@ class BleManager @Inject constructor(
      * Upload a compiled 360x360 watch face `.bin` to the watch (0x26 prepare/finish on 33F1, 0x27 sections on 34F1).
      */
     fun cancelWatchFaceUpload() {
+        mainHandler.removeCallbacks(streamTimeoutRunnable)
         synchronized(gattQueue) {
             gattQueue.removeAll { op ->
-                op is BleGattOp.Write && op.data.isNotEmpty() && (
-                    (op.data[0].toInt() and 0xFF) == 0x27 ||
-                    (op.data.size >= 2 && (op.data[0].toInt() and 0xFF) == 0x26 &&
-                        ((op.data[1].toInt() and 0xFF) == 0x02 || (op.data[1].toInt() and 0xFF) == 0x03))
-                )
+                op is BleGattOp.Write && op.data.isNotEmpty() && isDialOp(op.data)
             }
             val current = activeOp as? BleGattOp.Write
-            if (current != null && current.data.isNotEmpty() &&
-                ((current.data[0].toInt() and 0xFF) == 0x27 || (current.data[0].toInt() and 0xFF) == 0x26)
-            ) {
+            if (current != null && waitingForStreamEnd && isDialOp(current.data)) {
                 waitingForStreamEnd = false
                 activeOp = null
             }
@@ -1416,6 +1411,28 @@ class BleManager @Inject constructor(
         _dialUploadStatus.value = "Upload stopped"
         diagnostic("DIAL UPLOAD CANCELLED BY USER")
         bluetoothGatt?.let { drainGattQueue(it) }
+    }
+
+    private fun isDialOp(data: ByteArray): Boolean {
+        if (data.isEmpty()) return false
+        val cmd = data[0].toInt() and 0xFF
+        if (cmd == 0x27) return true
+        return cmd == 0x26 && data.size >= 2 &&
+            ((data[1].toInt() and 0xFF) == 0x02 || (data[1].toInt() and 0xFF) == 0x03)
+    }
+
+    private fun purgePendingDialOps() {
+        mainHandler.removeCallbacks(streamTimeoutRunnable)
+        synchronized(gattQueue) {
+            gattQueue.removeAll { op ->
+                op is BleGattOp.Write && isDialOp(op.data)
+            }
+            val current = activeOp as? BleGattOp.Write
+            if (current != null && waitingForStreamEnd && isDialOp(current.data)) {
+                waitingForStreamEnd = false
+                activeOp = null
+            }
+        }
     }
 
     fun uploadWatchFace(data: ByteArray) {
@@ -1438,6 +1455,8 @@ class BleManager @Inject constructor(
             diagnostic("DIAL UPLOAD ABORTED: ${data.size} bytes exceeds 1048576 byte limit")
             return
         }
+
+        purgePendingDialOps()
 
         val chunkSize = 241
         val flashBlock = 4096
@@ -1503,6 +1522,8 @@ class BleManager @Inject constructor(
         val gatt = bluetoothGatt ?: return
         if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) == null) return
         if (text.isBlank()) return
+        val progress = _dialUploadProgress.value
+        if (progress != null && !_dialUploadFailed.value && progress < 1f) return
 
         val payload = text.take(127).toByteArray(Charsets.UTF_16BE)
         val chunks = mutableListOf<ByteArray>()

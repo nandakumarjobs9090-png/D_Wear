@@ -492,6 +492,11 @@ class NavigationManager @Inject constructor(
 
     fun projectMiniMapToWatch() {
         if (_state.value.isProjectingMap) return
+        val uploadProg = bleManager.dialUploadProgress.value
+        if (uploadProg != null && !bleManager.dialUploadFailed.value && uploadProg < 1f) {
+            _state.value = _state.value.copy(statusMessage = "Mini-map upload in progress (${(uploadProg * 100).toInt()}%)...")
+            return
+        }
         scope.launch {
             _state.value = _state.value.copy(isProjectingMap = true, statusMessage = "Rendering 360×360 mini-map...")
             val st = _state.value
