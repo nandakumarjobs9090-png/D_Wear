@@ -43,7 +43,8 @@ data class DeviceUiState(
     val allowedNotifyPackages: Set<String> = emptySet(),
     val installedNotifyApps: List<NotifyAppInfo> = emptyList(),
     val xiaomiAuthKey: String = "",
-    val xiaomiAuthStatus: String? = null
+    val xiaomiAuthStatus: String? = null,
+    val bondedXiaomiDevices: List<BluetoothDevice> = emptyList()
 )
 
 @HiltViewModel
@@ -125,6 +126,15 @@ class DeviceViewModel @Inject constructor(
             bleManager.xiaomiAuthStatus.collect { v -> _uiState.value = _uiState.value.copy(xiaomiAuthStatus = v) }
         }
         loadInstalledApps()
+        refreshBondedDevices()
+    }
+
+    fun refreshBondedDevices() {
+        val bonded = bleManager.getBondedDevices().filter { dev ->
+            val n = dev.name ?: ""
+            n.contains("Redmi", ignoreCase = true) || n.contains("Xiaomi", ignoreCase = true) || n.contains("Watch 3", ignoreCase = true)
+        }
+        _uiState.value = _uiState.value.copy(bondedXiaomiDevices = bonded)
     }
 
     private fun loadInstalledApps() {
@@ -248,5 +258,9 @@ class DeviceViewModel @Inject constructor(
 
     fun authenticateXiaomi() {
         bleManager.authenticateXiaomi()
+    }
+
+    fun connectXiaomiSpp(device: BluetoothDevice) {
+        bleManager.connectXiaomiSpp(device)
     }
 }

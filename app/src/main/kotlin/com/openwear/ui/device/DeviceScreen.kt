@@ -181,7 +181,9 @@ fun DeviceScreen(
                 authKey = uiState.xiaomiAuthKey,
                 authStatus = uiState.xiaomiAuthStatus,
                 isConnected = uiState.connectionState is BleConnectionState.Connected,
+                bondedDevices = uiState.bondedXiaomiDevices,
                 onAuthKeyChange = viewModel::setXiaomiAuthKey,
+                onConnectSpp = viewModel::connectXiaomiSpp,
                 onAuthenticate = viewModel::authenticateXiaomi
             )
         }
@@ -492,10 +494,12 @@ private fun XiaomiAuthKeyCard(
     authKey: String,
     authStatus: String?,
     isConnected: Boolean,
+    bondedDevices: List<android.bluetooth.BluetoothDevice>,
     onAuthKeyChange: (String) -> Unit,
+    onConnectSpp: (android.bluetooth.BluetoothDevice) -> Unit,
     onAuthenticate: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(authStatus != null) }
+    var expanded by remember { mutableStateOf(authStatus != null || bondedDevices.isNotEmpty()) }
     StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(
             modifier = Modifier
@@ -505,9 +509,9 @@ private fun XiaomiAuthKeyCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Redmi Watch 3 Active (Xiaomi)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Redmi Watch 3 Active (SPP / Xiaomi)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    authStatus ?: if (authKey.length == 32) "32-char Auth Key saved" else "Optional: Paste 32-char Mi Fitness Auth Key",
+                    authStatus ?: if (authKey.length == 32) "32-char Auth Key saved" else "Optional: Paste 32-char Mi Fitness Token",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (authKey.length == 32) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -523,15 +527,30 @@ private fun XiaomiAuthKeyCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onAuthenticate,
-                enabled = isConnected && authKey.length == 32,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Authenticate & Sync Watch")
+            if (bondedDevices.isNotEmpty() && !isConnected) {
+                Spacer(Modifier.height(8.dp))
+                bondedDevices.forEach { dev ->
+                    Button(
+                        onClick = { onConnectSpp(dev) },
+                        enabled = authKey.length == 32,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Connect ${dev.name ?: "Redmi Watch"} (SPP)")
+                    }
+                }
+            } else if (isConnected) {
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onAuthenticate,
+                    enabled = authKey.length == 32,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Authenticate & Sync Watch")
+                }
             }
         }
     }

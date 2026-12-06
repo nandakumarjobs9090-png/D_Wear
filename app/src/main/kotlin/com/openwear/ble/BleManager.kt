@@ -123,6 +123,39 @@ class BleManager @Inject constructor(
     val xiaomiAuthStatus: StateFlow<String?> = _xiaomiAuthStatus.asStateFlow()
 
     private val xiaomiProtocol = XiaomiBleProtocol { msg -> diagnostic(msg) }
+    private val xiaomiSppTransport = XiaomiSppTransport(
+        protocol = xiaomiProtocol,
+        log = { msg -> diagnostic(msg) },
+        onConnected = { device ->
+            settings.setLastDeviceMac(device.address)
+            _connectionState.value = BleConnectionState.Connected(device, device.name ?: "Redmi Watch 3 Active")
+            com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = true)
+        },
+        onDisconnected = {
+            if (bluetoothGatt == null) {
+                _connectionState.value = BleConnectionState.Disconnected
+                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = false)
+            }
+        },
+        onAuthState = { msg -> _xiaomiAuthStatus.value = msg },
+        onTelemetry = { bat, stepsVal, hrVal ->
+            bat?.let {
+                _battery.value = it
+                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, battery = it)
+            }
+            stepsVal?.let {
+                _steps.value = it
+                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, steps = it)
+            }
+            hrVal?.let { _heartRate.value = it }
+        }
+    )
+
+    fun connectXiaomiSpp(device: BluetoothDevice) {
+        userInitiatedDisconnect = false
+        _connectionState.value = BleConnectionState.Connecting(device)
+        xiaomiSppTransport.connect(device, settings.xiaomiAuthKey.value)
+    }
 
     @Volatile private var userInitiatedDisconnect = false
     private val bleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
@@ -339,6 +372,7 @@ class BleManager @Inject constructor(
     fun disconnect() {
         userInitiatedDisconnect = true
         Log.d(TAG, "Disconnecting")
+        xiaomiSppTransport.disconnect()
         clearGattQueue()
         bluetoothGatt?.disconnect()
         bluetoothGatt?.close()
@@ -1539,8 +1573,12 @@ class BleManager @Inject constructor(
      * appType: 3=SMS, 4=Generic, 6=Twitter, 7=WhatsApp, 9=Messenger, 13=Instagram, 19=Email, 24=Telegram.
      */
     fun sendWatchNotification(text: String, appType: Int = 4) {
-        val gatt = bluetoothGatt ?: return
         if (text.isBlank()) return
+        if (bluetoothGatt == null && xiaomiProtocol.isAuthenticated) {
+            xiaomiSppTransport.sendNotification("D Wear", text)
+            return
+        }
+        val gatt = bluetoothGatt ?: return
         if (gatt.getService(UUID.fromString(XiaomiUuids.SERVICE_FE95)) != null) {
             xiaomiProtocol.buildNotificationPacket("D Wear", text)?.let { pkt ->
                 enqueueWrite(XiaomiUuids.SERVICE_FE95, XiaomiUuids.CHAR_WRITE, pkt)
