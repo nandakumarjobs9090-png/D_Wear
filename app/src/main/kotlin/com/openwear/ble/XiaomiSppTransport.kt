@@ -133,8 +133,10 @@ class XiaomiSppTransport(
             val frame = ByteArray(totalLen) { acc[it] }
             repeat(totalLen) { acc.removeAt(0) }
 
-            val payload = frame.copyOfRange(8, totalLen)
-            val hdrHex = frame.copyOfRange(0, 8).joinToString("") { "%02X".format(it) }
+            // Frame layout: [BA DC FE 01 (4)] [flags (1)] [dataLen LE (2)] [opCode (1)] [opCodeSN (1)] [dataType (1)] [payload (dataLen-3)] [tail (1)]
+            if (totalLen < 11) continue
+            val payload = frame.copyOfRange(10, totalLen - 1)
+            val hdrHex = frame.copyOfRange(0, 10).joinToString("") { "%02X".format(it) }
             log("SPP RX [$hdrHex] (${payload.size}B)")
 
             val res = protocol.handleIncoming(payload)
@@ -170,8 +172,8 @@ class XiaomiSppTransport(
         } else {
             payload
         }
-        val dataLen = body.size + 3 // opCodeSN (1) + dataType (1) + body + tail (1)
-        val frame = ByteArray(8 + dataLen)
+        val dataLen = body.size + 3 // opCode (1) + opCodeSN (1) + dataType (1) + body
+        val frame = ByteArray(8 + dataLen) // 7-byte header + dataLen + 1-byte tail
         System.arraycopy(MAGIC, 0, frame, 0, 4)
         frame[4] = channelFlags
         frame[5] = (dataLen and 0xFF).toByte()
@@ -180,7 +182,7 @@ class XiaomiSppTransport(
         frame[8] = txSn
         frame[9] = 0x02 // dataType = 2 (Protobuf)
         System.arraycopy(body, 0, frame, 10, body.size)
-        var xor: Int = 0
+        var xor = 0
         for (i in 4 until frame.size - 1) xor = xor xor (frame[i].toInt() and 0xFF)
         frame[frame.size - 1] = (xor and 0xFF).toByte()
         txSn++
