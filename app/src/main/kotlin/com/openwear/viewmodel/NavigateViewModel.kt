@@ -78,6 +78,10 @@ class NavigateViewModel @Inject constructor(
         navigationManager.navigateToPin(lat, lon)
     }
 
+    fun saveCurrentDestinationAs(tag: String) {
+        navigationManager.saveCurrentDestinationAs(tag)
+    }
+
     fun setTurnAlertsEnabled(enabled: Boolean) {
         navigationManager.setTurnAlertsEnabled(enabled)
     }

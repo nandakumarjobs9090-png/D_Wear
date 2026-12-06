@@ -37,6 +37,9 @@ data class HomeUiState(
     val hrSamples: List<Int> = emptyList(),
     val latestStress: Int? = null,
     val latestWorkoutName: String? = null,
+    val sleepScore: Int = 0,
+    val readinessScore: Int = 0,
+    val waterGlasses: Int = 0,
     val summaryCardOrder: List<String> = SettingsRepository.DEFAULT_SUMMARY_ORDER,
     val hiddenSummaryCards: Set<String> = emptySet()
 )
@@ -118,6 +121,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             bleManager.moodStressState.collect { ms ->
                 _uiState.value = _uiState.value.copy(latestStress = ms?.stress)
+                recomputeReadiness()
+            }
+        }
+        viewModelScope.launch {
+            settings.waterGlasses.collect { w ->
+                _uiState.value = _uiState.value.copy(waterGlasses = w)
             }
         }
         viewModelScope.launch {
@@ -140,12 +149,29 @@ class HomeViewModel @Inject constructor(
     fun moveSummaryCard(id: String, delta: Int) = settings.moveSummaryCard(id, delta)
     fun toggleSummaryCardVisibility(id: String) = settings.toggleSummaryCardVisibility(id)
     fun resetSummaryLayout() = settings.resetSummaryLayout()
+    fun adjustWater(delta: Int) = settings.adjustWaterGlasses(delta)
+
+    private fun recomputeReadiness() {
+        val st = _uiState.value
+        val sleepPart = if (st.sleepScore > 0) st.sleepScore * 0.55f else 42f
+        val stressPart = st.latestStress?.let { (100 - it.coerceIn(0, 100)) * 0.25f } ?: 18f
+        val hrPart = st.heartRate?.let { hr ->
+            val ideal = (100 - kotlin.math.abs(hr - 68)).coerceIn(20, 100)
+            ideal * 0.20f
+        } ?: 16f
+        val score = (sleepPart + stressPart + hrPart).toInt().coerceIn(0, 100)
+        _uiState.value = st.copy(readinessScore = score)
+    }
 
     private fun loadStoredData() {
         viewModelScope.launch {
             repository.getLastNightSleep().collect { sleep ->
                 val hours = sleep?.totalMs?.let { it / 3_600_000f } ?: 0f
-                _uiState.value = _uiState.value.copy(sleepHours = hours)
+                _uiState.value = _uiState.value.copy(
+                    sleepHours = hours,
+                    sleepScore = sleep?.score ?: 0
+                )
+                recomputeReadiness()
             }
         }
         viewModelScope.launch {

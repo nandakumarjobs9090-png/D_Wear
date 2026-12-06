@@ -156,6 +156,17 @@ fun DeviceScreen(
                     onToggleDrinkWater = viewModel::toggleDrinkWater
                 )
             }
+            item {
+                MultiAlarmAndMediaCard(
+                    alarms = uiState.alarms,
+                    onAddAlarm = viewModel::addAlarm,
+                    onToggleAlarm = viewModel::toggleAlarmAt,
+                    onRemoveAlarm = viewModel::removeAlarmAt,
+                    onPrevTrack = { viewModel.sendMediaAction(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
+                    onPlayPause = { viewModel.sendMediaAction(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
+                    onNextTrack = { viewModel.sendMediaAction(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
+                )
+            }
         }
 
         // Watch Faces Studio
@@ -355,6 +366,70 @@ private fun WatchConnectionCard(
                     checked = autoReconnect,
                     onCheckedChange = onAutoReconnectChange
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiAlarmAndMediaCard(
+    alarms: List<com.openwear.data.repository.SettingsRepository.WatchAlarm>,
+    onAddAlarm: (Int, Int) -> Unit,
+    onToggleAlarm: (Int) -> Unit,
+    onRemoveAlarm: (Int) -> Unit,
+    onPrevTrack: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNextTrack: () -> Unit
+) {
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Watch Alarms (${alarms.size}/5)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (alarms.size < 5) {
+                TextButton(onClick = { onAddAlarm(8, 0) }) { Text("+ Add 08:00") }
+            }
+        }
+        alarms.forEachIndexed { idx, alarm ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Alarm ${idx + 1}: %02d:%02d".format(alarm.hour, alarm.minute),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = alarm.enabled, onCheckedChange = { onToggleAlarm(idx) })
+                    if (alarms.size > 1) {
+                        IconButton(onClick = { onRemoveAlarm(idx) }) {
+                            Icon(Icons.Default.Delete, "Remove", tint = CoralPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Spacer(Modifier.height(8.dp))
+        Text("Phone Media Remote", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            OutlinedButton(onClick = onPrevTrack, shape = RoundedCornerShape(10.dp)) {
+                Icon(Icons.Default.SkipPrevious, "Previous")
+            }
+            Button(
+                onClick = onPlayPause,
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, "Play/Pause")
+            }
+            OutlinedButton(onClick = onNextTrack, shape = RoundedCornerShape(10.dp)) {
+                Icon(Icons.Default.SkipNext, "Next")
             }
         }
     }

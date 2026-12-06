@@ -183,6 +183,36 @@ fun NavigateScreen(
                     }
                 }
 
+                // Quick Saved Places (Home / Work / Gym)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("Home", "Work", "Gym").forEach { tag ->
+                        val saved = navState.savedPlaces[tag]
+                        FilterChip(
+                            selected = saved != null,
+                            onClick = {
+                                if (saved != null && navState.destination == null) {
+                                    query = saved.displayName
+                                    viewModel.startNavigation(saved)
+                                } else if (navState.destination != null) {
+                                    viewModel.saveCurrentDestinationAs(tag)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    if (saved != null) "$tag ★" else "+ $tag",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
                 // Quick Nearby POIs
                 Spacer(Modifier.height(6.dp))
                 val pois = listOf("Fuel" to "fuel", "Food" to "restaurant", "Hospital" to "hospital", "Parking" to "parking", "Cafe" to "cafe")

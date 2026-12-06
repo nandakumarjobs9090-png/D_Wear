@@ -20,12 +20,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,6 +99,12 @@ fun WatchFaceScreen(
             selectedCategory = StudioCategory.PHOTO_GIF
             viewModel.setCustomImageUri(it)
         }
+    }
+
+    val binPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.importBinWatchFace(it) }
     }
 
     var frameIdx by remember { mutableIntStateOf(0) }
@@ -199,11 +209,15 @@ fun WatchFaceScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
-            // Recent / Saved Faces Strip (Tap = 1-Click Upload, Long-Press = Edit / Delete)
+            // Recent / Saved Photo & GIF Faces Strip (Tap = 1-Click Upload, Hold = Pin / Rename / Edit / Share / Day-Night / Delete)
             if (uiState.savedFaces.isNotEmpty()) {
                 item {
                     RecentFacesSection(
                         faces = uiState.savedFaces,
+                        dayFaceId = uiState.dayFaceId,
+                        nightFaceId = uiState.nightFaceId,
+                        autoDayNight = uiState.autoDayNightEnabled,
+                        onAutoDayNightChange = viewModel::setAutoDayNightEnabled,
                         onUploadFace = { viewModel.uploadSavedFace(it) },
                         onEditFace = { face ->
                             viewModel.editSavedFace(face) { isPhoto ->
@@ -219,7 +233,10 @@ fun WatchFaceScreen(
                         onRenameRequest = { face ->
                             renameTarget = face
                             renameDraft = face.name
-                        }
+                        },
+                        onShareBin = { viewModel.shareSavedFaceBin(it) },
+                        onSetDay = { viewModel.setAsDayFace(it.id) },
+                        onSetNight = { viewModel.setAsNightFace(it.id) }
                     )
                 }
             }
@@ -326,15 +343,28 @@ fun WatchFaceScreen(
                         }
 
                         StudioCategory.PHOTO_GIF -> {
-                            Button(
-                                onClick = {
-                                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                                shape = RoundedCornerShape(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Choose Picture or GIF from Phone")
+                                Button(
+                                    onClick = {
+                                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Photo / GIF", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { binPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Import .bin", maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -619,11 +649,18 @@ fun WatchFaceScreen(
 @Composable
 private fun RecentFacesSection(
     faces: List<SavedWatchFace>,
+    dayFaceId: String?,
+    nightFaceId: String?,
+    autoDayNight: Boolean,
+    onAutoDayNightChange: (Boolean) -> Unit,
     onUploadFace: (SavedWatchFace) -> Unit,
     onEditFace: (SavedWatchFace) -> Unit,
     onDeleteFace: (SavedWatchFace) -> Unit,
     onPinFace: (SavedWatchFace) -> Unit,
-    onRenameRequest: (SavedWatchFace) -> Unit
+    onRenameRequest: (SavedWatchFace) -> Unit,
+    onShareBin: (SavedWatchFace) -> Unit,
+    onSetDay: (SavedWatchFace) -> Unit,
+    onSetNight: (SavedWatchFace) -> Unit
 ) {
     StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(
@@ -631,9 +668,9 @@ private fun RecentFacesSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Recent Watch Faces", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Recent Photo & GIF Faces", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-                "Tap: Upload • Hold: Edit/Delete",
+                "Tap: Upload • Hold: Options",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -718,12 +755,38 @@ private fun RecentFacesSection(
                                 onRenameRequest(face)
                             }
                         )
+                        if (!face.isImportedBin) {
+                            DropdownMenuItem(
+                                text = { Text("Edit") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditFace(face)
+                                }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            text = { Text("Share .bin") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
-                                onEditFace(face)
+                                onShareBin(face)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (dayFaceId == face.id) "Unset Day Face" else "Set as Day Face") },
+                            leadingIcon = { Icon(Icons.Default.WbSunny, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onSetDay(face)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (nightFaceId == face.id) "Unset Night Face" else "Set as Night Face") },
+                            leadingIcon = { Icon(Icons.Default.DarkMode, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onSetNight(face)
                             }
                         )
                         DropdownMenuItem(
@@ -736,6 +799,17 @@ private fun RecentFacesSection(
                         )
                     }
                 }
+            }
+        }
+        if (dayFaceId != null || nightFaceId != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Auto Day/Night Switch (7 AM / 8 PM)", style = MaterialTheme.typography.labelSmall)
+                Switch(checked = autoDayNight, onCheckedChange = onAutoDayNightChange)
             }
         }
     }

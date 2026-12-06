@@ -246,6 +246,48 @@ fun SettingsScreen(
             }
         }
 
+        // Full Local Backup & Restore (.zip)
+        item {
+            val backupStatus by viewModel.backupStatus.collectAsState()
+            val restorePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                uri?.let { viewModel.restoreFullBackup(it) }
+            }
+            SettingsSection(title = "Backup & Restore", icon = Icons.Default.Backup, tint = TealPrimary) {
+                Text(
+                    "Export all health records, sleep, workouts, preferences & saved Photo/GIF watch faces into a single .zip.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = viewModel::exportFullBackup,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Export .zip", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { restorePicker.launch(arrayOf("application/zip", "*/*")) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Restore .zip", maxLines = 1)
+                    }
+                }
+                backupStatus?.let { msg ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = TealPrimary)
+                }
+            }
+        }
+
         // App Info & Self-Update
         item {
             SettingsSection(title = "About & Updates", icon = Icons.Default.SystemUpdate, tint = PurplePrimary) {

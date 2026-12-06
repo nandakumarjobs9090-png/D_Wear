@@ -86,6 +86,7 @@ data class NavigationState(
     val miniMapPreview: Bitmap? = null,
     val isProjectingMap: Boolean = false,
     val recentPlaces: List<PlaceSearchResult> = emptyList(),
+    val savedPlaces: Map<String, PlaceSearchResult> = emptyMap(),
     val statusMessage: String? = null
 )
 
@@ -115,7 +116,10 @@ class NavigationManager @Inject constructor(
     private val navPrefs = context.getSharedPreferences("openwear_nav_prefs", Context.MODE_PRIVATE)
 
     init {
-        _state.value = _state.value.copy(recentPlaces = loadRecentPlaces())
+        _state.value = _state.value.copy(
+            recentPlaces = loadRecentPlaces(),
+            savedPlaces = loadSavedPlaces()
+        )
         scope.launch {
             settings.gmapsBridgeEnabled.collect { enabled ->
                 _state.value = _state.value.copy(gmapsBridgeEnabled = enabled)
@@ -157,6 +161,36 @@ class NavigationManager @Inject constructor(
         }
         navPrefs.edit().putString("recent_places", arr.toString()).apply()
         _state.value = _state.value.copy(recentPlaces = updated)
+    }
+
+    private fun loadSavedPlaces(): Map<String, PlaceSearchResult> {
+        val raw = navPrefs.getString("saved_places", null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val map = mutableMapOf<String, PlaceSearchResult>()
+            obj.keys().forEach { k ->
+                val p = obj.getJSONObject(k)
+                map[k] = PlaceSearchResult(p.getString("name"), p.getDouble("lat"), p.getDouble("lon"))
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveCurrentDestinationAs(tag: String) {
+        val dst = _state.value.destination ?: return
+        val name = _state.value.destinationName ?: tag
+        val next = loadSavedPlaces().toMutableMap()
+        next[tag] = PlaceSearchResult(name, dst.lat, dst.lon)
+        val obj = JSONObject()
+        next.forEach { (k, v) ->
+            obj.put(k, JSONObject().apply {
+                put("name", v.displayName)
+                put("lat", v.lat)
+                put("lon", v.lon)
+            })
+        }
+        navPrefs.edit().putString("saved_places", obj.toString()).apply()
+        _state.value = _state.value.copy(savedPlaces = next, statusMessage = "Saved '$name' as $tag")
     }
 
     fun setTravelMode(mode: TravelMode) {

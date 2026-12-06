@@ -250,7 +250,8 @@ data class ActivityUiState(
     val isWorkoutActive: Boolean = false,
     val workoutRealtime: WorkoutRealtimeSync? = null,
     val recentWorkouts: List<WorkoutEntity> = emptyList(),
-    val favoriteWorkouts: Set<String> = emptySet()
+    val favoriteWorkouts: Set<String> = emptySet(),
+    val gpxMessage: String? = null
 )
 
 @HiltViewModel
@@ -273,6 +274,36 @@ class ActivityViewModel @Inject constructor(
 
     fun toggleFavoriteWorkout(name: String) {
         settings.toggleFavoriteWorkout(name)
+    }
+
+    fun exportWorkoutGpx(context: Context, workout: WorkoutEntity) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(context.getExternalFilesDir(null), "OpenWear/exports").apply { mkdirs() }
+                val safeType = workout.type.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val file = java.io.File(dir, "DWear_${safeType}_${workout.startTimestamp}.gpx")
+                val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                val gpx = """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="D Wear">
+  <metadata>
+    <name>${workout.type} (${workout.calories} kcal, ${workout.steps} steps)</name>
+    <time>${iso.format(java.util.Date(workout.startTimestamp))}</time>
+  </metadata>
+  <trk>
+    <name>${workout.type}</name>
+    <desc>Avg HR: ${workout.avgHeartRate} bpm, Max HR: ${workout.maxHeartRate} bpm, Dist: ${workout.distanceMeters} m</desc>
+    <trkseg>
+      <trkpt lat="0.0" lon="0.0"><time>${iso.format(java.util.Date(workout.startTimestamp))}</time></trkpt>
+      <trkpt lat="0.0" lon="0.0"><time>${iso.format(java.util.Date(workout.endTimestamp))}</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>"""
+                file.writeText(gpx)
+                _uiState.value = _uiState.value.copy(gpxMessage = "Saved OpenWear/exports/${file.name}")
+            }
+        }
     }
 
     fun startWorkout(sportType: Int) {
@@ -425,13 +456,15 @@ data class SleepUiState(
     val weeklySleepHours: List<Float> = emptyList(),
     val weekLabels: List<String> = emptyList(),
     val avgSleepHours: Float = 0f,
+    val sleepGoalHours: Float = 7.5f,
     val sleepPacketLogs: List<String> = emptyList()
 )
 
 @HiltViewModel
 class SleepViewModel @Inject constructor(
     private val repository: HealthRepository,
-    private val bleManager: BleManager
+    private val bleManager: BleManager,
+    private val settings: SettingsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SleepUiState())
@@ -439,6 +472,10 @@ class SleepViewModel @Inject constructor(
 
     fun syncSleepNow() {
         bleManager.requestSync()
+    }
+
+    fun adjustSleepGoal(delta: Float) {
+        settings.setSleepGoalHours(_uiState.value.sleepGoalHours + delta)
     }
 
     init {
@@ -472,6 +509,11 @@ class SleepViewModel @Inject constructor(
         viewModelScope.launch {
             bleManager.sleepPacketLogs.collect { logs ->
                 _uiState.value = _uiState.value.copy(sleepPacketLogs = logs)
+            }
+        }
+        viewModelScope.launch {
+            settings.sleepGoalHours.collect { goal ->
+                _uiState.value = _uiState.value.copy(sleepGoalHours = goal)
             }
         }
     }

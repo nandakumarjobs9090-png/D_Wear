@@ -2,6 +2,9 @@ package com.openwear.viewmodel
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import com.openwear.data.repository.SettingsRepository
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -45,6 +48,7 @@ data class SavedWatchFace(
     val photoConfig: PhotoEditorConfig,
     val isPhotoOrGif: Boolean,
     val isPinned: Boolean = false,
+    val isImportedBin: Boolean = false,
     val timestamp: Long,
     val previewBitmap: Bitmap?
 )
@@ -60,12 +64,16 @@ data class WatchFaceUiState(
     val isBuilding: Boolean = false,
     val saveStatus: String? = null,
     val estimatedBinKb: Int? = null,
-    val savedFaces: List<SavedWatchFace> = emptyList()
+    val savedFaces: List<SavedWatchFace> = emptyList(),
+    val dayFaceId: String? = null,
+    val nightFaceId: String? = null,
+    val autoDayNightEnabled: Boolean = false
 )
 
 @HiltViewModel
 class WatchFaceViewModel @Inject constructor(
     private val bleManager: BleManager,
+    private val settings: SettingsRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -84,6 +92,15 @@ class WatchFaceViewModel @Inject constructor(
     init {
         refreshPreview()
         loadSavedFaces()
+        viewModelScope.launch {
+            settings.dayWatchFaceId.collect { id -> _uiState.value = _uiState.value.copy(dayFaceId = id) }
+        }
+        viewModelScope.launch {
+            settings.nightWatchFaceId.collect { id -> _uiState.value = _uiState.value.copy(nightFaceId = id) }
+        }
+        viewModelScope.launch {
+            settings.autoDayNightFace.collect { en -> _uiState.value = _uiState.value.copy(autoDayNightEnabled = en) }
+        }
     }
 
     fun cancelUpload() {
@@ -282,6 +299,69 @@ class WatchFaceViewModel @Inject constructor(
         }
     }
 
+    fun setAsDayFace(id: String) {
+        settings.setDayWatchFaceId(if (settings.dayWatchFaceId.value == id) null else id)
+    }
+
+    fun setAsNightFace(id: String) {
+        settings.setNightWatchFaceId(if (settings.nightWatchFaceId.value == id) null else id)
+    }
+
+    fun setAutoDayNightEnabled(enabled: Boolean) {
+        settings.setAutoDayNightFace(enabled)
+    }
+
+    fun importBinWatchFace(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
+                if (bytes.size > 1_048_576) {
+                    _uiState.value = _uiState.value.copy(saveStatus = "Imported .bin exceeds 1024 KB watch limit")
+                    return@runCatching
+                }
+                val now = System.currentTimeMillis()
+                val dir = File(watchfacesDir, "wf_$now").apply { mkdirs() }
+                File(dir, "dial.bin").writeBytes(bytes)
+                val meta = JSONObject().apply {
+                    put("name", "Imported .bin")
+                    put("style", WatchFaceStyle.PHOTO.name)
+                    put("layout", WatchFaceLayout.COMPACT_PHOTO.name)
+                    put("accentColor", AndroidColor.parseColor("#00BFA5"))
+                    put("gifDelayMs", 150)
+                    put("isPhotoOrGif", false)
+                    put("isImportedBin", true)
+                    put("timestamp", now)
+                }
+                File(dir, "meta.json").writeText(meta.toString())
+                loadSavedFacesSync()
+                _uiState.value = _uiState.value.copy(saveStatus = "Imported .bin (${bytes.size / 1024} KB) — uploading...")
+                bleManager.uploadWatchFace(bytes)
+            }
+        }
+    }
+
+    fun shareSavedFaceBin(face: SavedWatchFace) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val src = File(File(watchfacesDir, face.id), "dial.bin")
+                if (!src.exists()) return@runCatching
+                val shareDir = File(context.cacheDir, "shared_faces").apply { mkdirs() }
+                val safeName = face.name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "dwear_face" }
+                val dst = File(shareDir, "$safeName.bin")
+                src.copyTo(dst, overwrite = true)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(Intent.createChooser(intent, "Share Watch Face (.bin)").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+    }
+
     private fun loadSavedFaces() {
         viewModelScope.launch(Dispatchers.IO) {
             loadSavedFacesSync()
@@ -317,6 +397,9 @@ class WatchFaceViewModel @Inject constructor(
                     clockColor = json.optInt("clockColor", AndroidColor.WHITE),
                     use12Hour = json.optBoolean("use12Hour", false)
                 )
+                val isPhotoOrGif = json.optBoolean("isPhotoOrGif", false)
+                val isImportedBin = json.optBoolean("isImportedBin", false)
+                if (!isPhotoOrGif && !isImportedBin) return@runCatching null
                 val previewFile = File(dir, "preview.png")
                 val preview = if (previewFile.exists()) BitmapFactory.decodeFile(previewFile.absolutePath) else null
                 SavedWatchFace(
@@ -327,8 +410,9 @@ class WatchFaceViewModel @Inject constructor(
                     accentColor = json.optInt("accentColor", AndroidColor.parseColor("#00BFA5")),
                     gifDelayMs = json.optInt("gifDelayMs", 150),
                     photoConfig = pc,
-                    isPhotoOrGif = json.optBoolean("isPhotoOrGif", false),
+                    isPhotoOrGif = isPhotoOrGif,
                     isPinned = json.optBoolean("isPinned", false),
+                    isImportedBin = isImportedBin,
                     timestamp = json.optLong("timestamp", dir.lastModified()),
                     previewBitmap = preview
                 )
@@ -339,6 +423,9 @@ class WatchFaceViewModel @Inject constructor(
     }
 
     private fun saveUploadedFaceToHistory(st: WatchFaceUiState, bin: ByteArray) {
+        // Save ONLY custom Photo & GIF watch faces (not Store or Animated presets)
+        val isPhoto = st.selectedStyle == WatchFaceStyle.PHOTO && customFrames.isNotEmpty()
+        if (!isPhoto) return
         runCatching {
             val now = System.currentTimeMillis()
             val id = "wf_$now"
@@ -351,12 +438,9 @@ class WatchFaceViewModel @Inject constructor(
                 }
             }
 
-            val isPhoto = st.selectedStyle == WatchFaceStyle.PHOTO && customFrames.isNotEmpty()
-            if (isPhoto) {
-                customFrames.forEachIndexed { idx, frame ->
-                    FileOutputStream(File(dir, "frame_${"%02d".format(idx)}.png")).use { os ->
-                        frame.compress(Bitmap.CompressFormat.PNG, 95, os)
-                    }
+            customFrames.forEachIndexed { idx, frame ->
+                FileOutputStream(File(dir, "frame_${"%02d".format(idx)}.png")).use { os ->
+                    frame.compress(Bitmap.CompressFormat.PNG, 95, os)
                 }
             }
 

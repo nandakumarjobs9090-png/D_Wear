@@ -41,7 +41,8 @@ data class DeviceUiState(
     val drinkWaterEnabled: Boolean = false,
     val notifyFilterEnabled: Boolean = false,
     val allowedNotifyPackages: Set<String> = emptySet(),
-    val installedNotifyApps: List<NotifyAppInfo> = emptyList()
+    val installedNotifyApps: List<NotifyAppInfo> = emptyList(),
+    val alarms: List<SettingsRepository.WatchAlarm> = emptyList()
 )
 
 @HiltViewModel
@@ -115,6 +116,9 @@ class DeviceViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settings.allowedNotifyPackages.collect { v -> _uiState.value = _uiState.value.copy(allowedNotifyPackages = v) }
+        }
+        viewModelScope.launch {
+            settings.alarms.collect { list -> _uiState.value = _uiState.value.copy(alarms = list) }
         }
         loadInstalledApps()
     }
@@ -232,5 +236,40 @@ class DeviceViewModel @Inject constructor(
 
     fun toggleAllowedNotifyPackage(pkg: String) {
         settings.toggleAllowedNotifyPackage(pkg)
+    }
+
+    fun addAlarm(hour: Int, minute: Int) {
+        val list = settings.alarms.value.toMutableList()
+        if (list.size < 5) {
+            list.add(SettingsRepository.WatchAlarm(hour, minute, true))
+            settings.saveAlarms(list)
+            bleManager.applyWatchSettings()
+        }
+    }
+
+    fun toggleAlarmAt(index: Int) {
+        val list = settings.alarms.value.toMutableList()
+        if (index in list.indices) {
+            val cur = list[index]
+            list[index] = cur.copy(enabled = !cur.enabled)
+            settings.saveAlarms(list)
+            bleManager.applyWatchSettings()
+        }
+    }
+
+    fun removeAlarmAt(index: Int) {
+        val list = settings.alarms.value.toMutableList()
+        if (index in list.indices && list.size > 1) {
+            list.removeAt(index)
+            settings.saveAlarms(list)
+            bleManager.applyWatchSettings()
+        }
+    }
+
+    fun sendMediaAction(keyCode: Int) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
     }
 }

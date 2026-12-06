@@ -1,5 +1,7 @@
 package com.openwear.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwear.ble.BleManager
@@ -7,16 +9,93 @@ import com.openwear.data.repository.AppUpdater
 import com.openwear.data.repository.SettingsRepository
 import com.openwear.data.repository.UpdateState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val bleManager: BleManager,
-    private val appUpdater: AppUpdater
+    private val appUpdater: AppUpdater,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
+    fun exportFullBackup() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val backupDir = File(context.getExternalFilesDir(null), "OpenWear/backups").apply { mkdirs() }
+                val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val zipFile = File(backupDir, "DWear_Backup_$ts.zip")
+                ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+                    fun addDirOrFile(file: File, prefix: String) {
+                        if (!file.exists()) return
+                        if (file.isDirectory) {
+                            file.listFiles()?.forEach { child -> addDirOrFile(child, "$prefix/${child.name}") }
+                        } else {
+                            zos.putNextEntry(ZipEntry(prefix))
+                            FileInputStream(file).use { it.copyTo(zos) }
+                            zos.closeEntry()
+                        }
+                    }
+                    val dataRoot = context.filesDir.parentFile ?: return@use
+                    addDirOrFile(File(dataRoot, "databases"), "databases")
+                    addDirOrFile(File(dataRoot, "shared_prefs"), "shared_prefs")
+                    addDirOrFile(File(context.filesDir, "watchfaces"), "files/watchfaces")
+                }
+                _backupStatus.value = "Backup saved: OpenWear/backups/${zipFile.name}"
+            }.onFailure { e ->
+                _backupStatus.value = "Backup failed: ${e.message}"
+            }
+        }
+    }
+
+    fun restoreFullBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dataRoot = context.filesDir.parentFile ?: return@runCatching
+                context.contentResolver.openInputStream(uri)?.use { ins ->
+                    ZipInputStream(ins).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            val outFile = File(dataRoot, entry.name)
+                            if (!outFile.canonicalPath.startsWith(dataRoot.canonicalPath)) {
+                                entry = zis.nextEntry
+                                continue
+                            }
+                            if (entry.isDirectory) {
+                                outFile.mkdirs()
+                            } else {
+                                outFile.parentFile?.mkdirs()
+                                FileOutputStream(outFile).use { zis.copyTo(it) }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                _backupStatus.value = "Backup restored! Restart D Wear to load restored data."
+            }.onFailure { e ->
+                _backupStatus.value = "Restore failed: ${e.message}"
+            }
+        }
+    }
 
     val updateState: StateFlow<UpdateState> = appUpdater.state
 

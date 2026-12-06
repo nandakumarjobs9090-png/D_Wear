@@ -68,6 +68,15 @@ fun SleepScreen(
             }
         }
 
+        // Sleep Goal & Consistency Card
+        item {
+            SleepGoalCard(
+                lastNightHours = uiState.lastNightHours,
+                goalHours = uiState.sleepGoalHours,
+                onAdjustGoal = viewModel::adjustSleepGoal
+            )
+        }
+
         // Sleep Packet Debugger & Manual Sync
         item {
             SleepPacketDebuggerCard(
@@ -79,6 +88,39 @@ fun SleepScreen(
         // Sleep tips
         item {
             SleepTipsCard()
+        }
+    }
+}
+
+@Composable
+private fun SleepGoalCard(
+    lastNightHours: Float,
+    goalHours: Float,
+    onAdjustGoal: (Float) -> Unit
+) {
+    StatCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Sleep Goal: ${"%.1f".format(goalHours)} hrs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val diff = lastNightHours - goalHours
+                Text(
+                    when {
+                        lastNightHours <= 0f -> "Sync watch sleep to track debt"
+                        diff >= 0f -> "+${"%.1f".format(diff)}h surplus last night"
+                        else -> "${"%.1f".format(-diff)}h below target"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (diff >= 0f) GreenPrimary else OrangePrimary
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { onAdjustGoal(-0.5f) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("-") }
+                OutlinedButton(onClick = { onAdjustGoal(0.5f) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("+") }
+            }
         }
     }
 }

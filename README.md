@@ -117,17 +117,18 @@ Compile custom faces, animated GIFs and edited photos on your phone into RGB565 
   - **Crop & Filter:** drag-to-pan, `1.0×–3.0×` zoom, `90°` rotation, dim, GIF speed (`80–450 ms`) and colour filters.
   - **Clock & Font:** position, font style, independent clock colour and a 12h/24h preview.
   - **Widgets:** Date, Steps, HR, Battery, Vignette and Ticks.
-- **Recent faces history:** uploaded dials are saved locally (`filesDir/watchfaces/`). Tap to re-upload in one step, or long-press to **Pin**, **Rename**, **Edit** or **Delete**.
+- **Recent Photo & GIF faces:** custom Photo/GIF and imported `.bin` dials are saved locally (`filesDir/watchfaces/`). Tap to re-upload in one step, or long-press to **Pin**, **Rename**, **Edit**, **Share `.bin`**, **Set Day/Night Face**, or **Delete**.
+- **Import `.bin` & Auto Day/Night Switcher:** import any compatible `360×360` `.bin` watch face and automatically switch between your Day Face (`07:00–19:59`) and Night Face (`20:00–06:59`) on connect.
 - **Smart upload button:** switches between **Upload to Watch**, **Stop (XX%)** and **Retry Upload**, with an `XX / 1024 KB` size readout and **Save PNG** export.
 
 ---
 
-## Watch & Companion Controls
+## Watch, Health, Workouts & Backup
 
 - **Unified watch card:** Start Scan / Reconnect when disconnected, and watch name, battery and Disconnect when paired. It reconnects in the background.
-- **Quick toggles:** **DND**, **Wake Alarm**, **Drink Water** and **Sedentary Alert**, plus **Find Watch**, **Find Phone** and **Sync Now**.
+- **5 Watch Alarms & Phone Media Remote:** configure up to 5 independent alarms (`0xAB`), **DND**, **Drink Water**, **Sedentary Alert**, **Find Watch/Phone**, and control phone media (Play/Pause, Next, Previous).
 - **Per-app notification filter:** choose exactly which installed apps forward notifications to the watch (`0xC5`).
-- **Auto sync on connect:** time, 12/24h format, units, user profile, weather and battery.
+- **Morning Readiness, Sleep Goal & Hydration:** daily **Readiness Score (`0–100`)**, **Hydration (`0/8 glasses`)** tracker on Summary, configurable **Sleep Goal (`4–12h`)** with surplus/debt, **GPX** workout export, **Saved Places (`Home / Work / Gym`)** on Navigate, and one-tap **Full `.zip` Backup & Restore** in Settings.
 
 ---
 

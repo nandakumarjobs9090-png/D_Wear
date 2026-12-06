@@ -31,6 +31,7 @@ fun ActivityScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedSportFilter by remember { mutableStateOf("All") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     LazyColumn(
         modifier = Modifier
@@ -146,8 +147,25 @@ fun ActivityScreen(
                             if (workout.maxHeartRate > 0) {
                                 Text("${workout.maxHeartRate} max", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            TextButton(
+                                onClick = { viewModel.exportWorkoutGpx(ctx, workout) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text("GPX", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
+                }
+            }
+            uiState.gpxMessage?.let { msg ->
+                item {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealPrimary,
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
                 }
             }
         }

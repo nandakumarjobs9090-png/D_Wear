@@ -62,6 +62,55 @@ fun HomeScreen(
             MainActivityCard(uiState = uiState)
         }
 
+        // Morning Readiness + Daily Water Intake Row
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BentoMetricCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Readiness",
+                    value = "${uiState.readinessScore}",
+                    unit = "/100",
+                    subtitle = when {
+                        uiState.readinessScore >= 80 -> "Peak recovery"
+                        uiState.readinessScore >= 60 -> "Ready for activity"
+                        else -> "Take it easy"
+                    },
+                    accentColor = GreenPrimary,
+                    icon = Icons.Default.Bolt
+                )
+                StatCard(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.WaterDrop, null, tint = BluePrimary, modifier = Modifier.size(16.dp))
+                        Text("Hydration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${uiState.waterGlasses} / 8",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = BluePrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.adjustWater(-1) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) { Text("-") }
+                        Button(
+                            onClick = { viewModel.adjustWater(1) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary)
+                        ) { Text("+1") }
+                    }
+                }
+            }
+        }
+
         // Customizable Bento Grid Header
         item {
             Row(

@@ -46,6 +46,13 @@ class SettingsRepository @Inject constructor(
         private const val KEY_SUMMARY_ORDER = "summary_card_order"
         private const val KEY_SUMMARY_HIDDEN = "summary_card_hidden"
         private const val KEY_GMAPS_BRIDGE = "gmaps_bridge_enabled"
+        private const val KEY_SLEEP_GOAL = "sleep_goal_hours"
+        private const val KEY_WATER_GLASSES = "water_glasses"
+        private const val KEY_WATER_DATE = "water_date"
+        private const val KEY_ALARMS_JSON = "alarms_json"
+        private const val KEY_DAY_FACE_ID = "day_face_id"
+        private const val KEY_NIGHT_FACE_ID = "night_face_id"
+        private const val KEY_AUTO_DAY_NIGHT_FACE = "auto_day_night_face"
         private const val DEFAULT_STEPS_GOAL = 8000
         private const val DEFAULT_HEIGHT_CM = 170
         private const val DEFAULT_WEIGHT_KG = 70
@@ -151,6 +158,48 @@ class SettingsRepository @Inject constructor(
 
     private val _gmapsBridgeEnabled = MutableStateFlow(prefs.getBoolean(KEY_GMAPS_BRIDGE, true))
     val gmapsBridgeEnabled: StateFlow<Boolean> = _gmapsBridgeEnabled.asStateFlow()
+
+    private val _sleepGoalHours = MutableStateFlow(prefs.getFloat(KEY_SLEEP_GOAL, 7.5f))
+    val sleepGoalHours: StateFlow<Float> = _sleepGoalHours.asStateFlow()
+
+    private val _waterGlasses = MutableStateFlow(loadTodayWater())
+    val waterGlasses: StateFlow<Int> = _waterGlasses.asStateFlow()
+
+    data class WatchAlarm(val hour: Int, val minute: Int, val enabled: Boolean)
+
+    private val _alarms = MutableStateFlow(loadAlarms())
+    val alarms: StateFlow<List<WatchAlarm>> = _alarms.asStateFlow()
+
+    private val _dayWatchFaceId = MutableStateFlow(prefs.getString(KEY_DAY_FACE_ID, null))
+    val dayWatchFaceId: StateFlow<String?> = _dayWatchFaceId.asStateFlow()
+
+    private val _nightWatchFaceId = MutableStateFlow(prefs.getString(KEY_NIGHT_FACE_ID, null))
+    val nightWatchFaceId: StateFlow<String?> = _nightWatchFaceId.asStateFlow()
+
+    private val _autoDayNightFace = MutableStateFlow(prefs.getBoolean(KEY_AUTO_DAY_NIGHT_FACE, false))
+    val autoDayNightFace: StateFlow<Boolean> = _autoDayNightFace.asStateFlow()
+
+    private fun todayDateStr(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    private fun loadTodayWater(): Int {
+        val savedDate = prefs.getString(KEY_WATER_DATE, "")
+        return if (savedDate == todayDateStr()) prefs.getInt(KEY_WATER_GLASSES, 0) else 0
+    }
+
+    private fun loadAlarms(): List<WatchAlarm> {
+        val raw = prefs.getString(KEY_ALARMS_JSON, null)
+        if (raw.isNullOrBlank()) {
+            return listOf(WatchAlarm(_alarmHour.value, _alarmMinute.value, _alarmEnabled.value))
+        }
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                WatchAlarm(o.getInt("h"), o.getInt("m"), o.getBoolean("on"))
+            }
+        }.getOrElse { listOf(WatchAlarm(7, 0, false)) }
+    }
 
     /** Stride length in metres derived from height */
     val strideLengthM: Float get() = _heightCm.value * 0.415f / 100f
@@ -317,6 +366,53 @@ class SettingsRepository @Inject constructor(
     fun setGmapsBridgeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GMAPS_BRIDGE, enabled).apply()
         _gmapsBridgeEnabled.value = enabled
+    }
+
+    fun setSleepGoalHours(hours: Float) {
+        val v = hours.coerceIn(4f, 12f)
+        prefs.edit().putFloat(KEY_SLEEP_GOAL, v).apply()
+        _sleepGoalHours.value = v
+    }
+
+    fun adjustWaterGlasses(delta: Int) {
+        val cur = loadTodayWater()
+        val next = (cur + delta).coerceIn(0, 20)
+        prefs.edit().putString(KEY_WATER_DATE, todayDateStr()).putInt(KEY_WATER_GLASSES, next).apply()
+        _waterGlasses.value = next
+    }
+
+    fun saveAlarms(list: List<WatchAlarm>) {
+        val trimmed = list.take(5)
+        val arr = org.json.JSONArray()
+        trimmed.forEach { a ->
+            arr.put(org.json.JSONObject().apply {
+                put("h", a.hour.coerceIn(0, 23))
+                put("m", a.minute.coerceIn(0, 59))
+                put("on", a.enabled)
+            })
+        }
+        prefs.edit().putString(KEY_ALARMS_JSON, arr.toString()).apply()
+        _alarms.value = trimmed
+        trimmed.firstOrNull()?.let { first ->
+            setAlarmEnabled(first.enabled)
+            setAlarmHour(first.hour)
+            setAlarmMinute(first.minute)
+        }
+    }
+
+    fun setDayWatchFaceId(id: String?) {
+        prefs.edit().putString(KEY_DAY_FACE_ID, id).apply()
+        _dayWatchFaceId.value = id
+    }
+
+    fun setNightWatchFaceId(id: String?) {
+        prefs.edit().putString(KEY_NIGHT_FACE_ID, id).apply()
+        _nightWatchFaceId.value = id
+    }
+
+    fun setAutoDayNightFace(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DAY_NIGHT_FACE, enabled).apply()
+        _autoDayNightFace.value = enabled
     }
 
     /** Compute calories burned from step count using MET-based formula */

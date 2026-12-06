@@ -510,6 +510,19 @@ class BleManager @Inject constructor(
         enqueueWrite(DizoUuids.SERVICE_TALKGO_REALTIME, DizoUuids.CHAR_TALKGO_CMD_WRITE, byteArrayOf(0xA2.toByte()))
         requestSync()
         lastWeather?.let { syncWeather(it) }
+        applyAutoDayNightWatchFace()
+    }
+
+    private fun applyAutoDayNightWatchFace() {
+        if (!settings.autoDayNightFace.value) return
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val targetId = if (hour in 7..19) settings.dayWatchFaceId.value else settings.nightWatchFaceId.value
+        if (targetId.isNullOrBlank()) return
+        val binFile = java.io.File(java.io.File(context.filesDir, "watchfaces/$targetId"), "dial.bin")
+        if (binFile.exists()) {
+            diagnostic("AUTO DAY/NIGHT FACE: uploading $targetId (hour=$hour)")
+            uploadWatchFace(binFile.readBytes())
+        }
     }
 
     /**
@@ -1243,20 +1256,23 @@ class BleManager @Inject constructor(
             )
         )
 
-        // Classic Alarm 0 (AB 7F <HH> <mm> <02|00> 0A <02|00> 00 00)
-        val alarmOn = settings.alarmEnabled.value
-        val alarmFlag = (if (alarmOn) 0x02 else 0x00).toByte()
-        enqueueWrite(
-            DizoUuids.SERVICE_TALKGO_REALTIME,
-            DizoUuids.CHAR_TALKGO_CMD_WRITE,
-            byteArrayOf(
-                0xAB.toByte(), 0x7F,
-                settings.alarmHour.value.toByte(),
-                settings.alarmMinute.value.toByte(),
-                alarmFlag, 0x0A, alarmFlag, 0x00, 0x00
+        // Classic Alarms (up to 5 slots)
+        val alarmList = settings.alarms.value.take(5)
+        alarmList.forEachIndexed { idx, alarm ->
+            val alarmFlag = (if (alarm.enabled) 0x02 else 0x00).toByte()
+            val slotByte = if (idx == 0) 0x7F.toByte() else idx.toByte()
+            enqueueWrite(
+                DizoUuids.SERVICE_TALKGO_REALTIME,
+                DizoUuids.CHAR_TALKGO_CMD_WRITE,
+                byteArrayOf(
+                    0xAB.toByte(), slotByte,
+                    alarm.hour.toByte(),
+                    alarm.minute.toByte(),
+                    alarmFlag, 0x0A, alarmFlag, 0x00, 0x00
+                )
             )
-        )
-        diagnostic("WATCH SETTINGS APPLIED: 24h=${settings.clock24h.value} raise=${settings.raiseToWake.value} hr24=${settings.continuousHr24h.value} spo2=${settings.autoSpo2.value} dnd=$dndOn alarm=$alarmOn")
+        }
+        diagnostic("WATCH SETTINGS APPLIED: 24h=${settings.clock24h.value} raise=${settings.raiseToWake.value} hr24=${settings.continuousHr24h.value} spo2=${settings.autoSpo2.value} dnd=$dndOn alarms=${alarmList.size}")
     }
 
     /**
