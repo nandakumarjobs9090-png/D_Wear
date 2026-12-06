@@ -119,44 +119,6 @@ class BleManager @Inject constructor(
     private val _sleepPacketLogs = MutableStateFlow<List<String>>(emptyList())
     val sleepPacketLogs: StateFlow<List<String>> = _sleepPacketLogs.asStateFlow()
 
-    private val _xiaomiAuthStatus = MutableStateFlow<String?>(null)
-    val xiaomiAuthStatus: StateFlow<String?> = _xiaomiAuthStatus.asStateFlow()
-
-    private val xiaomiProtocol = XiaomiBleProtocol { msg -> diagnostic(msg) }
-    private val xiaomiSppTransport = XiaomiSppTransport(
-        protocol = xiaomiProtocol,
-        log = { msg -> diagnostic(msg) },
-        onConnected = { device ->
-            settings.setLastDeviceMac(device.address)
-            _connectionState.value = BleConnectionState.Connected(device, device.name ?: "Redmi Watch 3 Active")
-            com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = true)
-        },
-        onDisconnected = {
-            if (bluetoothGatt == null) {
-                _connectionState.value = BleConnectionState.Disconnected
-                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, connected = false)
-            }
-        },
-        onAuthState = { msg -> _xiaomiAuthStatus.value = msg },
-        onTelemetry = { bat, stepsVal, hrVal ->
-            bat?.let {
-                _battery.value = it
-                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, battery = it)
-            }
-            stepsVal?.let {
-                _steps.value = it
-                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, steps = it)
-            }
-            hrVal?.let { _heartRate.value = it }
-        }
-    )
-
-    fun connectXiaomiSpp(device: BluetoothDevice) {
-        userInitiatedDisconnect = false
-        _connectionState.value = BleConnectionState.Connecting(device)
-        xiaomiSppTransport.connect(device, settings.xiaomiAuthKey.value)
-    }
-
     @Volatile private var userInitiatedDisconnect = false
     private val bleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
 
@@ -372,7 +334,6 @@ class BleManager @Inject constructor(
     fun disconnect() {
         userInitiatedDisconnect = true
         Log.d(TAG, "Disconnecting")
-        xiaomiSppTransport.disconnect()
         clearGattQueue()
         bluetoothGatt?.disconnect()
         bluetoothGatt?.close()
@@ -502,31 +463,6 @@ class BleManager @Inject constructor(
             return
         }
 
-        if (serviceUuid == XiaomiUuids.SERVICE_FE95.lowercase() &&
-            charUuid == XiaomiUuids.CHAR_READ_NOTIFY.lowercase()
-        ) {
-            val res = xiaomiProtocol.handleIncoming(data)
-            res.outgoingPackets.forEach { pkt ->
-                enqueueWrite(XiaomiUuids.SERVICE_FE95, XiaomiUuids.CHAR_WRITE, pkt)
-            }
-            if (res.authSucceeded) {
-                _xiaomiAuthStatus.value = "Authenticated (AES-CCM session active)"
-                xiaomiProtocol.buildTimeSyncPacket()?.let { tsPkt ->
-                    enqueueWrite(XiaomiUuids.SERVICE_FE95, XiaomiUuids.CHAR_WRITE, tsPkt)
-                }
-            }
-            res.batteryPercent?.let {
-                _battery.value = it
-                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, battery = it)
-            }
-            res.steps?.let {
-                _steps.value = it
-                com.openwear.widget.DWearWidgetProvider.saveAndRefresh(context, steps = it)
-            }
-            res.heartRate?.let { _heartRate.value = it }
-            return
-        }
-
         if (charUuid == DizoUuids.CHAR_BATTERY_LEVEL.lowercase()) {
             val pct = data[0].toInt() and 0xFF
             if (pct in 0..100) {
@@ -544,38 +480,13 @@ class BleManager @Inject constructor(
 
     private fun onAllNotificationsEnabled(gatt: BluetoothGatt) {
         val isTalkGo = gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) != null
-        val isXiaomi = gatt.getService(UUID.fromString(XiaomiUuids.SERVICE_FE95)) != null
-        when {
-            isTalkGo -> {
-                diagnostic("Talk Go (55FF/56FF) detected — starting time, user info, battery, steps, sleep & weather sync")
-                gatt.requestMtu(247)
-                runTalkGoInitialSync(gatt)
-            }
-            isXiaomi -> {
-                diagnostic("Xiaomi / Redmi (FE95) detected — initiating auth handshake")
-                gatt.requestMtu(247)
-                authenticateXiaomi()
-            }
-            else -> syncTime(gatt)
+        if (isTalkGo) {
+            diagnostic("Talk Go (55FF/56FF) detected — starting time, user info, battery, steps, sleep & weather sync")
+            gatt.requestMtu(247)
+            runTalkGoInitialSync(gatt)
+        } else {
+            syncTime(gatt)
         }
-    }
-
-    fun authenticateXiaomi() {
-        val gatt = bluetoothGatt ?: return
-        if (gatt.getService(UUID.fromString(XiaomiUuids.SERVICE_FE95)) == null) return
-        if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_BATTERY))
-                ?.getCharacteristic(UUID.fromString(DizoUuids.CHAR_BATTERY_LEVEL)) != null
-        ) {
-            enqueueRead(DizoUuids.SERVICE_BATTERY, DizoUuids.CHAR_BATTERY_LEVEL)
-        }
-        val key = settings.xiaomiAuthKey.value
-        if (!xiaomiProtocol.setAuthKeyHex(key)) {
-            _xiaomiAuthStatus.value = "Enter 32-char Xiaomi Auth Key below to unlock sync"
-            diagnostic("XIAOMI: Auth Key missing or invalid length (${key.length}/32)")
-            return
-        }
-        _xiaomiAuthStatus.value = "Authenticating with Redmi Watch..."
-        enqueueWrite(XiaomiUuids.SERVICE_FE95, XiaomiUuids.CHAR_WRITE, xiaomiProtocol.buildAuthStartPacket())
     }
 
     private fun runTalkGoInitialSync(gatt: BluetoothGatt) {
@@ -1115,9 +1026,9 @@ class BleManager @Inject constructor(
         val started = when (next) {
             is BleGattOp.Read -> gatt.readCharacteristic(characteristic)
             is BleGattOp.Write -> {
-                val hasDefault = (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
-                val hasNoResp = (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-                val writeType = if ((next.charUuid.equals(DizoUuids.CHAR_TALKGO_DATA_WRITE, ignoreCase = true) || !hasDefault) && hasNoResp) {
+                val writeType = if (next.charUuid.equals(DizoUuids.CHAR_TALKGO_DATA_WRITE, ignoreCase = true) &&
+                    (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                ) {
                     BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
                 } else {
                     BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
@@ -1573,19 +1484,9 @@ class BleManager @Inject constructor(
      * appType: 3=SMS, 4=Generic, 6=Twitter, 7=WhatsApp, 9=Messenger, 13=Instagram, 19=Email, 24=Telegram.
      */
     fun sendWatchNotification(text: String, appType: Int = 4) {
-        if (text.isBlank()) return
-        if (bluetoothGatt == null && xiaomiProtocol.isAuthenticated) {
-            xiaomiSppTransport.sendNotification("D Wear", text)
-            return
-        }
         val gatt = bluetoothGatt ?: return
-        if (gatt.getService(UUID.fromString(XiaomiUuids.SERVICE_FE95)) != null) {
-            xiaomiProtocol.buildNotificationPacket("D Wear", text)?.let { pkt ->
-                enqueueWrite(XiaomiUuids.SERVICE_FE95, XiaomiUuids.CHAR_WRITE, pkt)
-            }
-            return
-        }
         if (gatt.getService(UUID.fromString(DizoUuids.SERVICE_TALKGO_REALTIME)) == null) return
+        if (text.isBlank()) return
 
         val payload = text.take(127).toByteArray(Charsets.UTF_16BE)
         val chunks = mutableListOf<ByteArray>()

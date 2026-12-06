@@ -46,7 +46,6 @@ class SettingsRepository @Inject constructor(
         private const val KEY_SUMMARY_ORDER = "summary_card_order"
         private const val KEY_SUMMARY_HIDDEN = "summary_card_hidden"
         private const val KEY_GMAPS_BRIDGE = "gmaps_bridge_enabled"
-        private const val KEY_XIAOMI_AUTH_KEY = "xiaomi_auth_key"
         private const val DEFAULT_STEPS_GOAL = 8000
         private const val DEFAULT_HEIGHT_CM = 170
         private const val DEFAULT_WEIGHT_KG = 70
@@ -152,9 +151,6 @@ class SettingsRepository @Inject constructor(
 
     private val _gmapsBridgeEnabled = MutableStateFlow(prefs.getBoolean(KEY_GMAPS_BRIDGE, true))
     val gmapsBridgeEnabled: StateFlow<Boolean> = _gmapsBridgeEnabled.asStateFlow()
-
-    private val _xiaomiAuthKey = MutableStateFlow(prefs.getString(KEY_XIAOMI_AUTH_KEY, "") ?: "")
-    val xiaomiAuthKey: StateFlow<String> = _xiaomiAuthKey.asStateFlow()
 
     /** Stride length in metres derived from height */
     val strideLengthM: Float get() = _heightCm.value * 0.415f / 100f
@@ -321,12 +317,6 @@ class SettingsRepository @Inject constructor(
     fun setGmapsBridgeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GMAPS_BRIDGE, enabled).apply()
         _gmapsBridgeEnabled.value = enabled
-    }
-
-    fun setXiaomiAuthKey(hexKey: String) {
-        val clean = hexKey.trim().lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(32)
-        prefs.edit().putString(KEY_XIAOMI_AUTH_KEY, clean).apply()
-        _xiaomiAuthKey.value = clean
     }
 
     /** Compute calories burned from step count using MET-based formula */
