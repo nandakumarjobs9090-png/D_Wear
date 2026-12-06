@@ -112,6 +112,7 @@ Compile custom faces, animated GIFs and edited photos on your phone into RGB565 
 
 - **Pinned live preview:** a `172dp` circular bezel stays at the top while you scroll, showing your real Steps, HR, Battery % and 12h/24h time.
 - **Store faces:** *Metal 157*, *Super Terminal*, *Steampunk Brass*, *Gani 13 Tactical* and *V2 Digital Amber*.
+- **Online Digital Store (`D_Wear_Faces`):** browse `360×360` digital watch face previews hosted on [D_Wear_Faces](https://github.com/nandakumarjobs9090-png/D_Wear_Faces) and download + sync any dial on demand over BLE (without cluttering Recent Photo & GIF faces).
 - **Animated presets:** *Static Power*, *Neon Pulse*, *Radar Sweep*, *Starfield* and *Ocean Wave*, automatically frame-capped to stay under the watch's `1 MiB` dial limit.
 - **3-tab photo & GIF editor:**
   - **Crop & Filter:** drag-to-pan, `1.0×–3.0×` zoom, `90°` rotation, dim, GIF speed (`80–450 ms`) and colour filters.

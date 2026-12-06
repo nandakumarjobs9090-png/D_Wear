@@ -162,7 +162,7 @@ html,body{overflow-x:clip;-webkit-text-size-adjust:100%}.dock{display:none}
 <div><h3>Wakes before every turn</h3><p>Alerts with ↱ ↰ ⬆ ↺ and 🏁 arrive at 500, 250, 100 and 30 metres, and refresh every 14 seconds near a turn.</p></div>
 <div><h3>Google Maps bridge</h3><p>Already navigating in Google Maps? Its turn-by-turn notification is forwarded to your watch automatically.</p></div>
 <div><h3>Drive, walk or cycle</h3><p>Search with Nominatim and route with OSRM. Long-press the map to drop a pin anywhere.</p></div>
-<div><h3>Nearby in one tap</h3><p>Fuel, food, hospital, parking and cafe shortcuts, plus your recent places.</p></div>
+<div><h3>Nearby, saved &amp; GPX</h3><p>Fuel, food, hospital, parking and cafe shortcuts, saved places, recent searches and GPX route import.</p></div>
 <div><h3>Follow-me map</h3><p>Heading-up camera, zoom controls, an expandable map and a full turn-by-turn step list.</p></div>
 </div>
 </div></section>
@@ -173,12 +173,12 @@ html,body{overflow-x:clip;-webkit-text-size-adjust:100%}.dock{display:none}
 <div class="bento">
 <div class="card w3"><div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
 <svg class="rings" viewBox="0 0 150 150" aria-hidden="true"><circle cx="75" cy="75" r="66" stroke="#ff5a4d" style="--c:415;--o:90"/><circle cx="75" cy="75" r="48" stroke="#2fd7c4" style="--c:302;--o:100"/><circle cx="75" cy="75" r="30" stroke="#ffb43a" style="--c:188;--o:60"/></svg>
-<div><h3>Activity</h3><p>Hourly steps, calories and distance, collected automatically.</p></div></div></div>
-<div class="card w3 dk"><div class="bars" aria-hidden="true"><i style="height:30%;background:#5b52d6"></i><i style="height:55%;background:#5b52d6"></i><i style="height:80%;background:#7a72f0"></i><i style="height:40%;background:#2fd7c4"></i><i style="height:25%;background:#8fe9dd"></i><i style="height:65%;background:#7a72f0"></i><i style="height:90%;background:#5b52d6"></i></div><div><h3>Sleep</h3><p>Deep, light and awake intervals, laid out as a timeline.</p></div></div>
+<div><h3>Activity &amp; hydration</h3><p>Hourly steps, calories, distance and an 8-glass daily hydration tracker, collected automatically.</p></div></div></div>
+<div class="card w3 dk"><div class="bars" aria-hidden="true"><i style="height:30%;background:#5b52d6"></i><i style="height:55%;background:#5b52d6"></i><i style="height:80%;background:#7a72f0"></i><i style="height:40%;background:#2fd7c4"></i><i style="height:25%;background:#8fe9dd"></i><i style="height:65%;background:#7a72f0"></i><i style="height:90%;background:#5b52d6"></i></div><div><h3>Sleep &amp; readiness</h3><p>Deep, light and awake intervals, sleep goal tracking and a morning 0–100 Readiness Score.</p></div></div>
 <div class="card w4 hr"><svg class="ecg" viewBox="0 0 400 70" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M0 40h70l12-26 16 52 14-40 10 14h60l12-24 16 48 14-36 10 12h66"/></svg><div><h3>Heart rate and SpO2</h3><p>A full 24 hours of history with daily min, max and average. Start a live reading from the app whenever you like.</p></div></div>
 <div class="card"><h3>15 workout modes</h3><p>Start from phone or watch. See average and max heart rate and four heart-rate zones.</p></div>
 <div class="card w3"><h3>Stress, mood and breathing</h3><p>Track stress, fatigue and mood, then start a guided 4-4-6 breathing session and compare your heart rate before and after.</p></div>
-<div class="card w3"><h3>Weather, sync and export</h3><p>Time, units and battery sync on connect, forecasts go to the watch, and your history exports as CSV or JSON.</p></div>
+<div class="card w3"><h3>Weather, sync and backup</h3><p>Time, units and battery sync on connect, forecasts go to the watch, and your history exports as CSV, JSON or full ZIP backup.</p></div>
 </div>
 </div></section>
 
@@ -186,17 +186,17 @@ html,body{overflow-x:clip;-webkit-text-size-adjust:100%}.dock{display:none}
 <h2>Watch Face Studio</h2>
 <p class="lead" style="color:var(--mute)">D Wear builds 360×360 faces on your phone, checks them and sends them over Bluetooth. Nothing to look up, nothing to install on a computer.</p>
 <div class="studio">
-<div class="card dk" style="background:var(--panel)"><div><h3>Photo and GIF editor</h3><p>Turn any picture or animated GIF into a live dial.</p></div>
-<div class="tags"><span>Pan and zoom to 3×</span><span>90° rotate</span><span>Dim and vignette</span><span>5 colour filters</span><span>4 digit styles</span><span>GIF speed 80–450 ms</span><span>Recent faces history</span><span>Save PNG</span></div></div>
-<div class="card dk" style="background:var(--panel)"><div><h3>Store and animated faces</h3><p>Five designs with live time, date, steps, heart rate and battery. Animated dials are trimmed automatically to stay under the watch’s 1 MiB limit.</p></div>
-<div class="tags"><span>Neon Pulse</span><span>Radar Sweep</span><span>Starfield</span><span>Ocean Wave</span><span>Static Power</span></div></div>
+<div class="card dk" style="background:var(--panel)"><div><h3>Photo and GIF editor</h3><p>Turn any picture, animated GIF or imported .bin dial into a live watch face.</p></div>
+<div class="tags"><span>Pan and zoom to 3×</span><span>90° rotate</span><span>Dim and vignette</span><span>5 colour filters</span><span>4 digit styles</span><span>GIF speed 80–450 ms</span><span>Import .bin dials</span><span>Auto Day/Night switch</span><span>Recent Photo/GIF history</span><span>Save PNG</span></div></div>
+<div class="card dk" style="background:var(--panel)"><div><h3>Online, Store and animated faces</h3><p>Browse online 360×360 digital dials from GitHub and sync on demand, or pick built-in store and animated designs trimmed automatically under 1 MiB.</p></div>
+<div class="tags"><span>Online GitHub Store</span><span>Metal 157</span><span>Neon Pulse</span><span>Radar Sweep</span><span>Starfield</span><span>Ocean Wave</span><span>Static Power</span></div></div>
 </div>
 
 <div class="gal" id="gal"></div><p>Screenshots of faces built in the studio: three store designs and two custom photo faces.</p>
 <div class="priv">
 <div><h3>Notifications</h3><p>Calls, messages, WhatsApp, Instagram, email and Telegram show up on your wrist.</p></div>
 <div><h3>Find my watch</h3><p>Ring your watch from the app, or ring your phone from the watch.</p></div>
-<div><h3>Reminders</h3><p>Alarms, sedentary and water reminders and Do Not Disturb. A home-screen widget shows steps, heart rate and watch battery.</p></div>
+<div><h3>Alarms, media &amp; reminders</h3><p>5 watch alarms, phone media remote, sedentary and water alerts, Do Not Disturb, and a home-screen widget.</p></div>
 </div>
 
 <h2 style="font-size:clamp(34px,4.6vw,56px)">No account. No ads. No tracking.</h2>
