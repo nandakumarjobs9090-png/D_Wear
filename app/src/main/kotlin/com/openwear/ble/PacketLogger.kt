@@ -7,6 +7,7 @@ import com.openwear.data.model.ExportFormat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,10 +38,12 @@ class PacketLogger @Inject constructor(
     val isCapturing: StateFlow<Boolean> = _isCapturing.asStateFlow()
 
     private val capturedPackets = mutableListOf<BlePacket>()
+    private var captureJob: Job? = null
 
     fun startCapture() {
         _isCapturing.value = true
-        scope.launch {
+        if (captureJob?.isActive == true) return
+        captureJob = scope.launch {
             bleManager.packetFlow.collect { packet ->
                 if (_isCapturing.value) {
                     synchronized(capturedPackets) {
@@ -57,6 +60,8 @@ class PacketLogger @Inject constructor(
 
     fun stopCapture() {
         _isCapturing.value = false
+        captureJob?.cancel()
+        captureJob = null
     }
 
     fun clearLog() {
@@ -67,7 +72,7 @@ class PacketLogger @Inject constructor(
     }
 
     fun exportLog(format: ExportFormat = ExportFormat.JSON): File? {
-        val packets = capturedPackets.toList()
+        val packets = synchronized(capturedPackets) { capturedPackets.toList() }
         if (packets.isEmpty()) return null
 
         val dir = File(context.getExternalFilesDir(null), "OpenWear/logs").apply { mkdirs() }
