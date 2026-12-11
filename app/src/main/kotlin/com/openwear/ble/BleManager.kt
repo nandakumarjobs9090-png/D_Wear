@@ -1435,7 +1435,21 @@ class BleManager @Inject constructor(
         }
     }
 
-    fun uploadWatchFace(data: ByteArray) {
+    private val lastWatchFaceFile: java.io.File
+        get() = java.io.File(context.filesDir, "last_used_watchface.bin")
+
+    fun hasLastWatchFace(): Boolean =
+        lastWatchFaceFile.exists() && lastWatchFaceFile.length() > 64L
+
+    fun restoreLastWatchFace(): Boolean {
+        val file = lastWatchFaceFile
+        if (!file.exists() || file.length() <= 64L) return false
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
+        uploadWatchFace(bytes, isNavigationOverlay = false)
+        return true
+    }
+
+    fun uploadWatchFace(data: ByteArray, isNavigationOverlay: Boolean = false) {
         val gatt = bluetoothGatt ?: run {
             _dialUploadProgress.value = null
             _dialUploadFailed.value = true
@@ -1457,6 +1471,12 @@ class BleManager @Inject constructor(
         }
 
         purgePendingDialOps()
+
+        if (!isNavigationOverlay && data.size > 64) {
+            bleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { lastWatchFaceFile.writeBytes(data) }
+            }
+        }
 
         val chunkSize = 241
         val flashBlock = 4096

@@ -83,6 +83,8 @@ data class NavigationState(
     val fastVectorMapEnabled: Boolean = true,
     val autoWakeNearTurn: Boolean = true,
     val gmapsBridgeEnabled: Boolean = true,
+    val restoreFaceAfterNav: Boolean = true,
+    val hasLastWatchFace: Boolean = false,
     val miniMapPreview: Bitmap? = null,
     val isProjectingMap: Boolean = false,
     val recentPlaces: List<PlaceSearchResult> = emptyList(),
@@ -100,7 +102,11 @@ class NavigationManager @Inject constructor(
     private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     private val _state = MutableStateFlow(
-        NavigationState(gmapsBridgeEnabled = settings.gmapsBridgeEnabled.value)
+        NavigationState(
+            gmapsBridgeEnabled = settings.gmapsBridgeEnabled.value,
+            restoreFaceAfterNav = settings.restoreWatchFaceAfterNav.value,
+            hasLastWatchFace = bleManager.hasLastWatchFace()
+        )
     )
     val state: StateFlow<NavigationState> = _state.asStateFlow()
 
@@ -108,6 +114,9 @@ class NavigationManager @Inject constructor(
     private var lastProjectedStepIdx: Int = -1
     private var lastWakeAlertTs: Long = 0L
     private var isListeningGps = false
+    private var didProjectMapThisSession = false
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+    private var navWakeLock: android.os.PowerManager.WakeLock? = null
 
     private val gpsListener = LocationListener { loc ->
         onLocationChanged(loc)
@@ -123,6 +132,45 @@ class NavigationManager @Inject constructor(
         scope.launch {
             settings.gmapsBridgeEnabled.collect { enabled ->
                 _state.value = _state.value.copy(gmapsBridgeEnabled = enabled)
+            }
+        }
+        scope.launch {
+            settings.restoreWatchFaceAfterNav.collect { enabled ->
+                _state.value = _state.value.copy(restoreFaceAfterNav = enabled)
+            }
+        }
+    }
+
+    fun setRestoreFaceAfterNav(enabled: Boolean) {
+        settings.setRestoreWatchFaceAfterNav(enabled)
+    }
+
+    fun restoreLastWatchFaceNow() {
+        val restored = bleManager.restoreLastWatchFace()
+        _state.value = _state.value.copy(
+            hasLastWatchFace = bleManager.hasLastWatchFace(),
+            statusMessage = if (restored) "Restoring last used watch face..." else "No previous watch face saved yet"
+        )
+    }
+
+    private fun acquireNavWakeLock() {
+        runCatching {
+            if (navWakeLock == null) {
+                navWakeLock = powerManager.newWakeLock(
+                    android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                    "DWear:NavMapWakeLock"
+                ).apply { setReferenceCounted(false) }
+            }
+            if (navWakeLock?.isHeld == false) {
+                navWakeLock?.acquire(2 * 60 * 60 * 1000L) // 2h safety cap
+            }
+        }
+    }
+
+    private fun releaseNavWakeLock() {
+        runCatching {
+            if (navWakeLock?.isHeld == true) {
+                navWakeLock?.release()
             }
         }
     }
@@ -362,6 +410,8 @@ class NavigationManager @Inject constructor(
 
                 lastAlertMilestone = Int.MAX_VALUE
                 lastProjectedStepIdx = -1
+                didProjectMapThisSession = false
+                acquireNavWakeLock()
 
                 val nextIdx = if (parsedSteps.size > 1) 1 else 0
                 val distNext = parsedSteps.getOrNull(nextIdx)?.let {
@@ -393,20 +443,25 @@ class NavigationManager @Inject constructor(
     }
 
     fun stopNavigation() {
+        releaseNavWakeLock()
         runCatching {
             if (isListeningGps) {
                 locationManager.removeUpdates(gpsListener)
                 isListeningGps = false
             }
         }
+        val shouldRestore = didProjectMapThisSession && settings.restoreWatchFaceAfterNav.value
+        didProjectMapThisSession = false
         lastAlertMilestone = Int.MAX_VALUE
         lastProjectedStepIdx = -1
+        val restored = if (shouldRestore) bleManager.restoreLastWatchFace() else false
         _state.value = _state.value.copy(
             isNavigating = false,
             routePoints = emptyList(),
             steps = emptyList(),
             currentStepIndex = 0,
-            statusMessage = "Navigation stopped"
+            hasLastWatchFace = bleManager.hasLastWatchFace(),
+            statusMessage = if (restored) "Navigation stopped • Restoring last watch face..." else "Navigation stopped"
         )
     }
 
@@ -537,12 +592,14 @@ class NavigationManager @Inject constructor(
                 etaLabel = etaStr,
                 battery = bleManager.battery.value ?: 85
             )
+            didProjectMapThisSession = true
             _state.value = _state.value.copy(
                 miniMapPreview = preview,
                 isProjectingMap = false,
+                hasLastWatchFace = bleManager.hasLastWatchFace(),
                 statusMessage = "Projecting mini-map (${bin.size / 1024} KB) to watch..."
             )
-            bleManager.uploadWatchFace(bin)
+            bleManager.uploadWatchFace(bin, isNavigationOverlay = true)
         }
     }
 

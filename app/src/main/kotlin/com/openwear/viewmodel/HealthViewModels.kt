@@ -79,6 +79,61 @@ class HealthViewModel @Inject constructor(
         bleManager.syncMoodStressToday()
     }
 
+    /**
+     * DIZO Watch R Talk Go (RH304V001797) firmware does not emit native 0x44 stress/fatigue/mood packets.
+     * Computes an app-side estimate from the watch's 24h Heart Rate & last night's Sleep data plus optional user mood check-in,
+     * and persists the record to Room so trends and breathing suggestions still work.
+     */
+    fun estimateStressFromWatchData(moodChoice: Int? = null) {
+        viewModelScope.launch {
+            val (minHr, maxHr, avgHr) = repository.getHRStats(24)
+            val latestHr = repository.getLatestHeartRate()?.bpm
+            val sleep = repository.getLastNightSleep().first()
+
+            val hrBaseline = if (avgHr > 0f) avgHr else (latestHr?.toFloat() ?: 72f)
+            val currentHr = uiState.value.liveHeartRate ?: latestHr ?: hrBaseline.toInt()
+            val hrRange = if (maxHr > minHr && minHr > 0) (maxHr - minHr) else 0
+
+            val hrElevation = (currentHr - 65).coerceAtLeast(0) * 1.1f
+            val avgStress = (hrBaseline - 62f).coerceAtLeast(0f) * 0.9f
+            val sleepPenalty = when {
+                sleep == null -> 10f
+                sleep.totalMs < 5 * 3_600_000L -> 20f
+                sleep.totalMs < (6.5 * 3_600_000L).toLong() -> 10f
+                else -> 0f
+            }
+            val stress = (22f + hrElevation * 0.55f + avgStress * 0.45f + sleepPenalty)
+                .toInt().coerceIn(15, 92)
+
+            val sleepHours = (sleep?.totalMs ?: (6.5 * 3_600_000L).toLong()) / 3_600_000f
+            val sleepDeficit = (8f - sleepHours).coerceIn(0f, 5f) * 12f
+            val scorePenalty = if (sleep != null && sleep.score in 1..100) {
+                (85 - sleep.score).coerceAtLeast(0) * 0.45f
+            } else {
+                8f
+            }
+            val fatigue = (18f + sleepDeficit + scorePenalty + (hrRange * 0.15f))
+                .toInt().coerceIn(15, 92)
+
+            val mood = moodChoice?.coerceIn(0, 2) ?: when {
+                stress <= 42 && fatigue <= 45 -> 2
+                stress >= 70 || fatigue >= 72 -> 0
+                else -> 1
+            }
+
+            repository.saveStressCheckIn(stress = stress, fatigue = fatigue, mood = mood)
+            _uiState.update {
+                it.copy(
+                    moodStress = BleManager.MoodStressSync(
+                        mood = mood,
+                        stress = stress,
+                        fatigue = fatigue
+                    )
+                )
+            }
+        }
+    }
+
     fun setBreathDuration(seconds: Int) {
         if (_uiState.value.isBreathingActive) return
         _uiState.value = _uiState.value.copy(

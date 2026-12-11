@@ -85,6 +85,7 @@ fun HealthScreen(
                 isMeasuring = uiState.isMeasuringMoodStress,
                 onToggleMeasure = viewModel::toggleMoodStressMeasurement,
                 onSync = viewModel::syncMoodStress,
+                onEstimate = { mood -> viewModel.estimateStressFromWatchData(mood) },
                 onStartBreathSuggested = {
                     viewModel.setBreathDuration(60)
                     viewModel.startBreathSession()
@@ -418,6 +419,7 @@ private fun StressMoodFatigueCard(
     isMeasuring: Boolean,
     onToggleMeasure: () -> Unit,
     onSync: () -> Unit,
+    onEstimate: (Int?) -> Unit,
     onStartBreathSuggested: () -> Unit
 ) {
     val moodLabel = when (moodStress?.mood) {
@@ -435,6 +437,11 @@ private fun StressMoodFatigueCard(
             SectionHeader(title = "Stress, Fatigue & Mood")
             TextButton(onClick = onSync) { Text("Sync") }
         }
+        Text(
+            text = "Estimated from watch HR & Sleep (watch has no native 0x44 sensor)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -467,14 +474,33 @@ private fun StressMoodFatigueCard(
         }
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = onToggleMeasure,
+            onClick = { onEstimate(null) },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isMeasuring) OrangePrimary else PurplePrimary
+                containerColor = PurplePrimary
             ),
             shape = RoundedCornerShape(10.dp)
         ) {
-            Text(if (isMeasuring) "Stop Stress/Mood Scan" else "Measure Stress, Fatigue & Mood")
+            Text("Estimate from Watch HR & Sleep")
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(2 to "Positive", 1 to "Neutral", 0 to "Low").forEach { (moodValue, label) ->
+                val selected = moodStress?.mood == moodValue
+                OutlinedButton(
+                    onClick = { onEstimate(moodValue) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selected) PurplePrimary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                ) {
+                    Text(label, maxLines = 1)
+                }
+            }
         }
         if ((moodStress?.stress ?: 0) >= 60) {
             Spacer(Modifier.height(8.dp))

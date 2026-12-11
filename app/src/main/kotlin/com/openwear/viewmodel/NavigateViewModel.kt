@@ -102,6 +102,14 @@ class NavigateViewModel @Inject constructor(
         navigationManager.setGmapsBridgeEnabled(enabled)
     }
 
+    fun setRestoreFaceAfterNav(enabled: Boolean) {
+        navigationManager.setRestoreFaceAfterNav(enabled)
+    }
+
+    fun restoreLastWatchFaceNow() {
+        navigationManager.restoreLastWatchFaceNow()
+    }
+
     fun projectMiniMapToWatch() {
         navigationManager.projectMiniMapToWatch()
     }

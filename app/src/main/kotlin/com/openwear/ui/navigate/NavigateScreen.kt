@@ -612,6 +612,21 @@ fun NavigateScreen(
                     Switch(checked = navState.autoMiniMapEnabled, onCheckedChange = viewModel::setAutoMiniMapEnabled)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Auto-Restore Watch Face on Stop", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = navState.restoreFaceAfterNav, onCheckedChange = viewModel::setRestoreFaceAfterNav)
+                }
+                if (navState.hasLastWatchFace) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.restoreLastWatchFaceNow() },
+                        enabled = !(uploadProgress != null && uploadProgress!! < 1f && !uploadFailed),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Restore Last Used Watch Face")
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Google Maps Notification Bridge (0xC5)", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = navState.gmapsBridgeEnabled, onCheckedChange = viewModel::setGmapsBridgeEnabled)
                 }

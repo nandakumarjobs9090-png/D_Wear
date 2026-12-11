@@ -187,6 +187,17 @@ class HealthRepository @Inject constructor(
     // --- Stress / Fatigue / Mood ---
     fun getRecentStressRecords(): Flow<List<StressRecordEntity>> = dao.getRecentStressRecords(30)
 
+    suspend fun saveStressCheckIn(stress: Int, fatigue: Int, mood: Int) = withContext(Dispatchers.IO) {
+        dao.insertStressRecord(
+            StressRecordEntity(
+                timestamp = System.currentTimeMillis(),
+                stress = stress.coerceIn(0, 100),
+                fatigue = fatigue.coerceIn(0, 100),
+                mood = mood.coerceIn(0, 2)
+            )
+        )
+    }
+
     suspend fun exportHealthData(context: android.content.Context, format: ExportFormat): java.io.File? = withContext(Dispatchers.IO) {
         val steps = dao.getRecentDays(30).first()
         val hrs = dao.getRecentHeartRates(500).first()

@@ -53,6 +53,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_DAY_FACE_ID = "day_face_id"
         private const val KEY_NIGHT_FACE_ID = "night_face_id"
         private const val KEY_AUTO_DAY_NIGHT_FACE = "auto_day_night_face"
+        private const val KEY_RESTORE_FACE_AFTER_NAV = "restore_face_after_nav"
         private const val DEFAULT_STEPS_GOAL = 8000
         private const val DEFAULT_HEIGHT_CM = 170
         private const val DEFAULT_WEIGHT_KG = 70
@@ -178,6 +179,9 @@ class SettingsRepository @Inject constructor(
 
     private val _autoDayNightFace = MutableStateFlow(prefs.getBoolean(KEY_AUTO_DAY_NIGHT_FACE, false))
     val autoDayNightFace: StateFlow<Boolean> = _autoDayNightFace.asStateFlow()
+
+    private val _restoreWatchFaceAfterNav = MutableStateFlow(prefs.getBoolean(KEY_RESTORE_FACE_AFTER_NAV, true))
+    val restoreWatchFaceAfterNav: StateFlow<Boolean> = _restoreWatchFaceAfterNav.asStateFlow()
 
     private fun todayDateStr(): String =
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -413,6 +417,11 @@ class SettingsRepository @Inject constructor(
     fun setAutoDayNightFace(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_DAY_NIGHT_FACE, enabled).apply()
         _autoDayNightFace.value = enabled
+    }
+
+    fun setRestoreWatchFaceAfterNav(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RESTORE_FACE_AFTER_NAV, enabled).apply()
+        _restoreWatchFaceAfterNav.value = enabled
     }
 
     /** Compute calories burned from step count using MET-based formula */
